@@ -112,3 +112,13 @@ search/overlays after a source failure; the application is not an offline PWA.
 
 
 See [map hazard monitoring](docs/map-hazard-monitoring.md) for automatic refresh, marker details, source limitations and the Node gateway needed by GDACS. `npm run test:map` verifies the map-first workflow.
+
+Choose **Windy** in the top-bar map selector to use Windy's official weather map
+as the main workspace. Winds, temperature, waves, rain/thunder, rain accumulation
+and thunderstorms are available above the map. The selected area sets its initial
+center; forecast times, units and accumulation periods come from Windy's timeline
+and legend. The cyclone link opens Windy's full tracker in a new tab. Return to
+**3D Globe** for Global Watch earthquake/disaster markers and terrain. The two map
+views do not share custom overlays. No Windy API key is required for this official
+[embed](https://embed.windy.com/); Windy loads only when its view is selected.
+Run `npm run test:windy` against the dev server to verify map switching and controls.

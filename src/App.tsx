@@ -19,6 +19,9 @@ import { MonitoringLifecycle } from './components/MonitoringLifecycle'
 import { MapHazardControls } from './components/MapHazardControls'
 import { MapEventPopup } from './components/MapEventPopup'
 import { LoadingScreen } from './components/LoadingScreen'
+import { GlobeWeatherLegend } from './components/GlobeWeatherControls'
+import { WindyViewport } from './components/WindyViewport'
+import { useMapViewStore } from './store/mapViewStore'
 
 const MapViewport = lazy(async () => {
   await new Promise<void>((resolve) =>
@@ -60,6 +63,7 @@ const panels: {
 
 export default function App() {
   const panel = useDashboardStore((state) => state.panel)
+  const view = useMapViewStore(state => state.view)
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && useDashboardStore.getState().selecting) {
@@ -77,10 +81,10 @@ export default function App() {
       <WorkspaceBanner />
       <RuntimeNotice />
       <MonitoringLifecycle />
-      <LoadingScreen />
       <main className="app-main">
-        <section className="map-frame" aria-label="Geographic workspace">
-          <Suspense
+        <section className={`map-frame map-view-${view}`} aria-label="Geographic workspace">
+          {view === 'globe' && <LoadingScreen />}
+          {view === 'windy' ? <WindyViewport /> : <Suspense
             fallback={
               <div className="viewport map-loading" role="status">
                 Loading map renderer…
@@ -88,7 +92,7 @@ export default function App() {
             }
           >
             <MapViewport />
-          </Suspense>
+          </Suspense>}
           <header className="topbar">
             <span className="topbar-brand" title={appConfig.description}>
               {appConfig.name}
@@ -96,6 +100,10 @@ export default function App() {
             <div className="topbar-search">
               <GeographicSearch />
             </div>
+            <select className="map-view-select" aria-label="Main map view" value={view} onChange={event => useMapViewStore.getState().setView(event.target.value as 'globe' | 'windy')}>
+              <option value="globe">3D Globe</option><option value="windy">Windy</option>
+            </select>
+            {view === 'globe' && <button className="weather-launch" onClick={() => useDashboardStore.getState().setPanel('layers')}>Weather layers</button>}
             <FeedStatus />
             <ReferenceClock compact />
           </header>
@@ -125,9 +133,7 @@ export default function App() {
               </div>
             </aside>
           ))}
-          <MapFocusBadge />
-          <MapHazardControls />
-          <MapEventPopup />
+          {view === 'globe' && <><MapFocusBadge /><MapHazardControls /><MapEventPopup /><GlobeWeatherLegend /></>}
         </section>
       </main>
     </>

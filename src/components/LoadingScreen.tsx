@@ -1,71 +1,38 @@
 import { useEffect, useState } from 'react'
 import { useProviderStore } from '../store/providerStore'
-import { providers, type ProviderId } from '../data/providers'
-import { appConfig } from '../config/app'
+import { MapLoadingStatus } from './MapLoadingStatus'
 
-const SETTLED = new Set(['ready', 'cached', 'error'])
-const BASEMAP_IDS: ProviderId[] = ['earth', 'street']
-const MIN_VISIBLE_MS = 900
-
-function providerLabel(id: ProviderId): string {
-  return providers[id]?.name ?? id
-}
-
-/**
- * Full-screen boot loader. Visible until the base imagery settles; feed
- * layers keep loading in the background and are listed as pending. A hung
- * upstream cannot trap the screen — basemap providers have deadlines, and a
- * hard timeout force-hides the overlay.
- */
+/** Background feeds never gate access to the map. */
 export function LoadingScreen() {
   const connections = useProviderStore((state) => state.connections)
-  const [hidden, setHidden] = useState(false)
-
-  const basemapSettled = BASEMAP_IDS.every((id) => {
-    const state = connections[id]?.state
-    return state !== undefined && SETTLED.has(state)
-  })
-  const pending = (Object.keys(connections) as ProviderId[])
-    .filter((id) => connections[id]?.state === 'loading')
-    .map(providerLabel)
-
-  useEffect(() => {
-    if (hidden) return
-    const minTimer = setTimeout(() => {
-      // Force-hide fallback: never trap the user behind the loader.
-      setHidden(true)
-    }, 30_000)
-    return () => clearTimeout(minTimer)
-  }, [hidden])
-
-  useEffect(() => {
-    if (!basemapSettled || hidden) return
-    const timer = setTimeout(() => setHidden(true), MIN_VISIBLE_MS)
-    return () => clearTimeout(timer)
-  }, [basemapSettled, hidden])
-
-  if (hidden) return null
-
-  return (
-    <div className="loading-screen" role="status" aria-live="polite">
-      <div className="loading-card">
-        <div className="loading-brand">{appConfig.name}</div>
-        <div className="loading-spinner" aria-hidden="true" />
-        <p className="loading-title">
-          {basemapSettled ? 'Loading live feeds…' : 'Loading map…'}
-        </p>
-        {pending.length > 0 && (
-          <ul className="loading-pending">
-            {pending.slice(0, 6).map((name) => (
-              <li key={name}>{name}</li>
-            ))}
-            {pending.length > 6 && <li>+{pending.length - 6} more</li>}
-          </ul>
-        )}
-        <p className="loading-note">
-          {appConfig.description} · Supplements official disaster advisories
-        </p>
-      </div>
-    </div>
+  const [startedAt] = useState(() => performance.now())
+  const [rendered, setRendered] = useState(false)
+  const [visible, setVisible] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const ready = rendered && ['ready', 'cached'].some(state =>
+    connections.earth?.state === state || connections.street?.state === state,
   )
+  useEffect(() => {
+    if (dismissed) return
+    const appear = setTimeout(() => setVisible(true), 300)
+    const timeout = setTimeout(() => setDismissed(true), 12_000)
+    const frame = setInterval(() => {
+      if (performance.getEntriesByName('globalwatch:map-first-frame').some(mark => mark.startTime >= startedAt)) {
+        setRendered(true)
+        clearInterval(frame)
+      }
+    }, 150)
+    return () => { clearTimeout(appear); clearTimeout(timeout); clearInterval(frame) }
+  }, [startedAt, dismissed])
+  useEffect(() => {
+    if (!ready) return
+    const timer = setTimeout(() => setDismissed(true), 450)
+    return () => clearTimeout(timer)
+  }, [ready])
+  if (!visible || dismissed) return null
+  return <MapLoadingStatus
+    title={ready ? 'Your map is ready' : rendered ? 'Adding map detail' : 'Preparing your globe'}
+    detail={ready ? 'Explore the world. Reports update in the background.' : 'You can explore while the map comes into view.'}
+    complete={ready} onDismiss={() => setDismissed(true)}
+  />
 }

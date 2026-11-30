@@ -33,21 +33,21 @@ interface WeatherSpec {
 const SPECS: Record<WeatherLayer, WeatherSpec> = {
   clouds: {
     sources: [{ provider: 'viirsN20' }],
-    alpha: 0.9,
+    alpha: 0.55,
     refreshMs: 24 * 60 * 60_000,
     lagMs: 24 * 60 * 60_000,
     maximumLevel: 9,
   },
   thermal: {
     sources: [{ provider: 'thermal' }],
-    alpha: 0.75,
+    alpha: 0.5,
     refreshMs: 24 * 60 * 60_000,
     lagMs: 24 * 60 * 60_000,
     maximumLevel: 9,
   },
   himawari: {
     sources: [{ provider: 'globalInfrared', wmsLayer: 'mumi:worldcloudmap_ir108' }],
-    alpha: 0.85,
+    alpha: 0.55,
     refreshMs: 10 * 60_000,
     lagMs: 75 * 60_000,
     maximumLevel: 6,
@@ -61,7 +61,7 @@ const SPECS: Record<WeatherLayer, WeatherSpec> = {
   },
   airmass: {
     sources: [{ provider: 'globalAirmass', wmsLayer: 'mumi:wideareacoverage_rgb_airmass' }],
-    alpha: 0.8,
+    alpha: 0.55,
     refreshMs: 10 * 60_000,
     lagMs: 75 * 60_000,
     maximumLevel: 6,
@@ -173,12 +173,17 @@ export function attachWeather(viewer: C.Viewer): () => void {
         continue
       }
       if (SPECS[id].sources.some((source) => source.wmsLayer)) refreshMosaicTimes()
-      for (const entry of ensureLayers(id, now)) entry.layer.show = true
+      for (const entry of ensureLayers(id, now)) {
+        entry.layer.show = true
+        // Keep roads/coasts readable when inspecting countries and cities.
+        entry.layer.alpha = SPECS[id].alpha * (viewer.camera.positionCartographic.height < 6e6 ? 0.5 : 1)
+      }
     }
     viewer.scene.requestRender()
   }
 
   const stopStore = useWeatherStore.subscribe(sync)
+  const stopMove = viewer.camera.moveEnd.addEventListener(sync)
   const stopMap = useMapStore.subscribe((state, previous) => {
     if (state.imagery !== previous.imagery) sync()
   })
@@ -187,6 +192,7 @@ export function attachWeather(viewer: C.Viewer): () => void {
   return () => {
     disposed = true
     stopStore()
+    stopMove()
     stopMap()
     clearInterval(timer)
     if (!viewer.isDestroyed())

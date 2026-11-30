@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { weatherLayers, useWeatherStore, type WeatherLayer } from './weatherStore'
 import { useGfmStore } from './gfmStore'
+import { useGlobeWeatherStore } from './globeWeatherStore'
 
 export const overlayNames = {
   borders: 'International borders',
@@ -94,6 +95,7 @@ export const useMapStore = create<MapState>((set, get) => {
         ? (imagery as WeatherLayer)
         : null
       useWeatherStore.getState().select(weatherId)
+      if (weatherId || imagery === 'gfm') useGlobeWeatherStore.getState().setLayer(null)
       // The base-map dropdown also owns the GFM flood overlay.
       const gfm = useGfmStore.getState()
       if (imagery === 'gfm') {

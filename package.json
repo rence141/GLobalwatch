@@ -18,7 +18,8 @@
     "test:startup": "node tests/startup.browser.cjs",
     "test:dashboard": "node tests/dashboard.browser.cjs",
     "start": "node server/index.mjs",
-    "test:map": "node tests/map-monitoring.browser.cjs"
+    "test:map": "node tests/map-monitoring.browser.cjs",
+    "test:windy": "node tests/windy-main.browser.cjs"
   },
   "dependencies": {
     "cesium": "^1.147.0",

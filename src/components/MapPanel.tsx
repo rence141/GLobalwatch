@@ -9,6 +9,8 @@ import { useDashboardStore } from '../store/dashboardStore'
 import { useHazardStore } from '../store/hazardStore'
 import { useGfmStore } from '../store/gfmStore'
 import { useEonetStore } from '../store/eonetStore'
+import { useMapViewStore } from '../store/mapViewStore'
+import { basemapThumb } from '../data/basemapThumbs'
 import {
   hazardTypes,
   hazardNames,
@@ -144,6 +146,7 @@ function Category({ title, children }: { title: string; children: React.ReactNod
 }
 
 export function MapPanel() {
+  const view = useMapViewStore(state => state.view)
   const map = useMapStore()
   const dashboard = useDashboardStore()
   const hazards = useHazardStore()
@@ -172,27 +175,47 @@ export function MapPanel() {
     (id) => id in overlayNames,
   )
 
+  if (view === 'windy') return <section className="panel-section" aria-label="Map layers">
+    <div className="panel-title">Windy map</div>
+    <p>Choose Winds, Temperature, Waves, Rain accumulation or Thunderstorms above the main map. Use Windy’s timeline and legend for forecast time and units.</p>
+    <p>Cyclone tracker opens Windy’s full tracker. Global Watch earthquake and disaster markers are available on the 3D Globe.</p>
+    <button onClick={() => useMapViewStore.getState().setView('globe')}>Return to 3D Globe</button>
+  </section>
   return (
     <section className="panel-section" aria-label="Map layers">
       <div className="panel-title">Map layers</div>
-
       <Category title="Basemap">
         <div className="basemap-grid" role="radiogroup" aria-label="Base map">
-          {basemapOptions.map((id) => (
-            <button
-              key={id}
-              className={`basemap-thumb${map.imagery === id ? ' selected' : ''}`}
-              aria-pressed={map.imagery === id}
-              onClick={() => map.setImagery(id)}
-            >
-              <span
-                className="basemap-swatch"
-                style={{ background: BASEMAP_SWATCH[id] }}
-                aria-hidden="true"
-              />
-              <span className="basemap-name">{BASEMAP_LABELS[id]}</span>
-            </button>
-          ))}
+          {basemapOptions.map((id) => {
+            const weatherId = (weatherLayers as readonly string[]).includes(id)
+              ? (id as (typeof weatherLayers)[number])
+              : null
+            const thumb = basemapThumb(id, weatherId, gfm.scenes)
+            return (
+              <button
+                key={id}
+                className={`basemap-thumb${map.imagery === id ? ' selected' : ''}`}
+                aria-pressed={map.imagery === id}
+                onClick={() => map.setImagery(id)}
+              >
+                <span
+                  className="basemap-swatch"
+                  style={{
+                    background: BASEMAP_SWATCH[id],
+                    ...(thumb
+                      ? {
+                          backgroundImage: `url(${thumb})`,
+                          backgroundSize: 'cover',
+                          backgroundPosition: 'center',
+                        }
+                      : {}),
+                  }}
+                  aria-hidden="true"
+                />
+                <span className="basemap-name">{BASEMAP_LABELS[id]}</span>
+              </button>
+            )
+          })}
         </div>
         <Toggle
           id="terrain"

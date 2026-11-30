@@ -121,6 +121,11 @@ export async function buildRenderLayers() {
         type: 'Feature',
         properties: {
           name: String(feature.properties.NAME ?? feature.properties.name),
+          ...(kind === 'countries' ? {
+            labelLongitude: feature.properties.LABEL_X,
+            labelLatitude: feature.properties.LABEL_Y,
+            labelRank: feature.properties.LABELRANK,
+          } : {}),
         },
         geometry: feature.geometry,
       })),

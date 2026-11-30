@@ -6,6 +6,7 @@ import { providers } from '../data/providers'
 import { useProviderStore } from '../store/providerStore'
 import type { LayerStatus } from '../store/mapStore'
 import { featureName, loadGeography } from './geography'
+import { isFacingCamera } from './visibility'
 import {
   geometryStats,
   type GeoPolygonGeometry,
@@ -17,6 +18,25 @@ export function attachLayers(viewer: C.Viewer): () => void {
   const sources = new Map<Overlay, C.DataSource>()
   const pending = new Set<string>()
   const failed = new Set<string>()
+  const placeLabels: { entity: C.Entity; source: C.DataSource; longitude: number; latitude: number; priority: number; range: number }[] = []
+  function updatePlaceLabels() {
+    if (!alive()) return
+    const occupied: { x: number; y: number; width: number }[] = []
+    const labelsEnabled = useSettingsStore.getState().showEntityLabels
+    for (const place of [...placeLabels].sort((a, b) => a.priority - b.priority)) {
+      const position = place.entity.position?.getValue(viewer.clock.currentTime)
+      const screen = position && C.SceneTransforms.worldToWindowCoordinates(viewer.scene, position)
+      const width = (place.entity.name?.length ?? 10) * 7 + 12
+      const show = !!(labelsEnabled && place.source.show && position && screen &&
+        C.Cartesian3.distance(viewer.camera.positionWC, position) <= place.range &&
+        (viewer.scene.mode !== C.SceneMode.SCENE3D || isFacingCamera(viewer, place.longitude, place.latitude)) &&
+        screen.x >= 0 && screen.y >= 0 && screen.x <= viewer.canvas.clientWidth && screen.y <= viewer.canvas.clientHeight &&
+        !occupied.some((box) => Math.abs(screen.y - box.y) < 24 && Math.abs(screen.x - box.x) < (width + box.width) / 2))
+      if (place.entity.label) place.entity.label.show = new C.ConstantProperty(show)
+      if (show && screen) occupied.push({ x: screen.x, y: screen.y, width })
+    }
+    viewer.scene.requestRender()
+  }
   let satellite: C.ImageryLayer | undefined
   let eez: C.ImageryLayer | undefined
   let terrain: C.ArcGISTiledElevationTerrainProvider | undefined
@@ -116,7 +136,7 @@ export function attachLayers(viewer: C.Viewer): () => void {
       if (entity.point) entity.point.heightReference = reference
       if (entity.label) entity.label.heightReference = reference
       if (entity.polyline)
-        entity.polyline.clampToGround = new C.ConstantProperty(enabled)
+        entity.polyline.clampToGround = new C.ConstantProperty(true)
       if (entity.polygon) {
         entity.polygon.height = new C.ConstantProperty(0)
         entity.polygon.heightReference = reference
@@ -289,14 +309,37 @@ export function attachLayers(viewer: C.Viewer): () => void {
                   : data
             const ds = countries
               ? await C.GeoJsonDataSource.load(rendered, {
-                  stroke: C.Color.fromCssColorString('#8ca5bf'),
-                  strokeWidth: 1,
+                  stroke: C.Color.fromCssColorString('#243c55'),
+                  strokeWidth: 2,
                   fill: C.Color.fromCssColorString('#3b82f6').withAlpha(0.12),
-                  clampToGround: false,
+                  clampToGround: true,
                 })
               : new C.CustomDataSource(id)
             if (!alive()) return
             ds.name = id
+            if (id === 'borders') {
+              for (const feature of data.features) {
+                const longitude = Number(feature.properties.labelLongitude)
+                const latitude = Number(feature.properties.labelLatitude)
+                if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) continue
+                const priority = Number(feature.properties.labelRank) || 5
+                const range = priority <= 2 ? 4e7 : priority <= 4 ? 1.8e7 : 6e6
+                const entity = ds.entities.add({
+                  name: featureName(feature),
+                  position: C.Cartesian3.fromDegrees(longitude, latitude),
+                  label: {
+                    text: featureName(feature), font: 'bold 14px sans-serif',
+                    fillColor: C.Color.WHITE, style: C.LabelStyle.FILL_AND_OUTLINE,
+                    outlineColor: C.Color.fromCssColorString('#122033'), outlineWidth: 4,
+                    disableDepthTestDistance: Number.POSITIVE_INFINITY,
+                    showBackground: true, backgroundColor: C.Color.fromCssColorString('#122033').withAlpha(0.7),
+                    backgroundPadding: new C.Cartesian2(5, 3),
+                    distanceDisplayCondition: new C.DistanceDisplayCondition(0, range),
+                  },
+                })
+                placeLabels.push({ entity, source: ds, longitude, latitude, priority, range })
+              }
+            }
             if (!countries) {
               const color = C.Color.fromCssColorString(
                 id === 'airports'
@@ -310,7 +353,7 @@ export function attachLayers(viewer: C.Viewer): () => void {
                   number,
                   number,
                 ]
-                ds.entities.add({
+                const entity = ds.entities.add({
                   name: featureName(feature),
                   properties: { placeName: featureName(feature) },
                   position: C.Cartesian3.fromDegrees(longitude, latitude),
@@ -323,19 +366,24 @@ export function attachLayers(viewer: C.Viewer): () => void {
                   },
                   label: {
                     text: featureName(feature),
-                    font: '12px sans-serif',
+                    font: 'bold 13px sans-serif',
                     fillColor: color,
                     style: C.LabelStyle.FILL_AND_OUTLINE,
                     outlineColor: C.Color.BLACK,
                     outlineWidth: 3,
+                    disableDepthTestDistance: Number.POSITIVE_INFINITY,
+                    showBackground: true,
+                    backgroundColor: C.Color.fromCssColorString('#122033').withAlpha(0.75),
+                    backgroundPadding: new C.Cartesian2(4, 2),
                     pixelOffset: new C.Cartesian2(10, -8),
                     horizontalOrigin: C.HorizontalOrigin.LEFT,
                     distanceDisplayCondition: new C.DistanceDisplayCondition(
                       0,
-                      id === 'cities' ? 5e6 : 1.5e6,
+                      id === 'cities' ? 1.2e7 : 1.5e6,
                     ),
                   },
                 })
+                placeLabels.push({ entity, source: ds, longitude, latitude, priority: 10, range: id === 'cities' ? 1.2e7 : 1.5e6 })
               }
             }
             sources.set(id, ds)
@@ -352,6 +400,7 @@ export function attachLayers(viewer: C.Viewer): () => void {
           })
       }
     }
+    updatePlaceLabels()
     viewer.scene.requestRender()
   }
   const unMap = useMapStore.subscribe((state, previous) => {
@@ -363,6 +412,7 @@ export function attachLayers(viewer: C.Viewer): () => void {
       sync()
   })
   const unSettings = useSettingsStore.subscribe(sync)
+  const unMove = viewer.camera.moveEnd.addEventListener(updatePlaceLabels)
   status('earth', 'loading')
   watchImages(viewer.imageryLayers.get(0).imageryProvider, 'earth')
   status('street', 'loading')
@@ -376,6 +426,7 @@ export function attachLayers(viewer: C.Viewer): () => void {
     disposed = true
     unMap()
     unSettings()
+    unMove()
     for (const timer of timers) clearTimeout(timer)
   }
 }

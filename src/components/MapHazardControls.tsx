@@ -313,8 +313,8 @@ export function MapHazardControls() {
         <p className="map-note">
           One satellite composite is shown at a time. Coverage can contain
           swath edges and gaps; the basemap remains underneath. These are
-          periodic composites, not live video. Wind and
-          air-flow barbs need a dedicated provider and are not connected.
+          periodic composites, not live video. Animated forecast wind vectors
+          and other model fields are available under Weather layers.
         </p>
         <div className="map-hazard-row unavailable">
           <label>

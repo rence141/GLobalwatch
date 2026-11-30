@@ -19,6 +19,7 @@ import { attachFlights } from '../cesium/flights'
 import { attachWeather } from '../cesium/weather'
 import { attachVessels } from '../cesium/vessels'
 import { attachGfm } from '../cesium/gfm'
+import { attachGlobeWeather } from '../cesium/globeWeather'
 import { zoomTierFromAltitude } from '../data/calamity'
 import { useForecastStore } from '../store/forecastStore'
 
@@ -49,6 +50,7 @@ export function MapViewport() {
     let detachWeather = () => {}
     let detachVessels = () => {}
     let detachGfm = () => {}
+    let detachGlobeWeather = () => {}
     let removeMoveEnd = () => {}
     let removeFirstFrame = () => {}
     let handler: C.ScreenSpaceEventHandler | undefined
@@ -65,6 +67,7 @@ export function MapViewport() {
       detachWeather()
       detachVessels()
       detachGfm()
+      detachGlobeWeather()
       detachLayers()
       if (started) {
         destroyViewer()
@@ -91,6 +94,7 @@ export function MapViewport() {
         detachWeather = attachWeather(viewer)
         detachVessels = attachVessels(viewer)
         detachGfm = attachGfm(viewer)
+        detachGlobeWeather = attachGlobeWeather(viewer)
         removeMoveEnd = viewer.camera.moveEnd.addEventListener(() => {
           const carto = viewer.camera.positionCartographic
           const altitude = carto ? Math.max(0, carto.height) : 0
