@@ -1,0 +1,46 @@
+{
+  "name": "app",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node scripts/build-search-index.mjs && tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview",
+    "assets:inventory": "node scripts/inventory-assets.mjs",
+    "assets:convert": "node scripts/convert-barge.mjs && node scripts/inventory-assets.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "test:browser": "node tests/foundation.browser.cjs",
+    "predev": "node scripts/build-search-index.mjs",
+    "data:search": "node scripts/build-search-index.mjs",
+    "data:eez": "node scripts/build-eez-bounds.mjs",
+    "test:startup": "node tests/startup.browser.cjs",
+    "test:dashboard": "node tests/dashboard.browser.cjs",
+    "start": "node server/index.mjs",
+    "test:map": "node tests/map-monitoring.browser.cjs"
+  },
+  "dependencies": {
+    "cesium": "^1.147.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite-plugin-cesium": "^1.2.23",
+    "ws": "^8.23.1",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@types/cesium": "^1.67.14",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "assimpjs": "^0.0.10",
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "oxlint": "^1.94.0",
+    "playwright": "^1.65.1",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  }
+}

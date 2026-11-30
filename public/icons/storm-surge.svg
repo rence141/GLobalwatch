@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="37" viewBox="0 0 32 37">
+  <!-- Map icon "Wind" by Thierry Milherou, CC BY-SA 3.0, Map Icons Collection https://mapicons.mapsmarker.com -->
+  <metadata>
+    <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:cc="http://creativecommons.org/ns#" xmlns:dc="http://purl.org/dc/elements/1.1/">
+      <cc:Work rdf:about="">
+        <dc:title>Wind</dc:title>
+        <dc:creator><cc:Agent><dc:title>Thierry Milherou</dc:title></cc:Agent></dc:creator>
+        <dc:source>https://mapicons.mapsmarker.com/markers/nature/weather/wind/</dc:source>
+        <cc:license rdf:resource="https://creativecommons.org/licenses/by-sa/3.0/"/>
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <defs>
+    <g id="symbol-art"><path d="M19.2 8.5L18.18 8.92L17.12 9.38L16.05 9.86L16.18 4.48L17.23 4.17L18.23 3.95L19.2 3.8ZM15.44 10.15L14.57 10.56L13.68 11L12.78 11.45L12.92 5.83L13.84 5.4L14.73 5.01L15.59 4.68ZM12.13 11.78L11.17 12.29L10.19 12.82L9.19 13.36L9.23 7.92L10.27 7.28L11.28 6.69L12.27 6.16ZM8.5 13.74L7.5 14.31L6.49 14.89L5.46 15.49L5.28 10.64L6.38 9.84L7.46 9.08L8.51 8.38ZM4.73 15.93L3.41 16.72L2.07 17.54L0.7 18.4L0.1 14.8L1.6 13.53L3.07 12.34L4.5 11.23ZM19 0.55L21.1 20.95L20.1 21.05L18 0.65Z"/></g>
+    <path id="outline" d="M5 3H27A2 2 0 0 1 29 5V27A2 2 0 0 1 27 29H22.5L16 35.5L9.5 29H5A2 2 0 0 1 3 27V5A2 2 0 0 1 5 3Z"/>
+    <clipPath id="outside">
+      <path clip-rule="evenodd" d="M0 0H32V37H0Z M5 3H27A2 2 0 0 1 29 5V27A2 2 0 0 1 27 29H22.5L16 35.5L9.5 29H5A2 2 0 0 1 3 27V5A2 2 0 0 1 5 3Z"/>
+    </clipPath>
+  </defs>
+  <g id="shadow" fill="none" stroke="#444" stroke-opacity=".083" stroke-linejoin="round" clip-path="url(#outside)">
+    <use xlink:href="#outline" stroke-width="6"/>
+    <use xlink:href="#outline" stroke-width="4"/>
+    <use xlink:href="#outline" stroke-width="2"/>
+  </g>
+  <g id="shape" fill="#c03638">
+    <use xlink:href="#outline"/>
+  </g>
+  <g id="border" fill="#434343">
+    <path fill-rule="evenodd" d="M5 3H27A2 2 0 0 1 29 5V27A2 2 0 0 1 27 29H22.5L16 35.5L9.5 29H5A2 2 0 0 1 3 27V5A2 2 0 0 1 5 3Z M5 4H27A1 1 0 0 1 28 5V27A1 1 0 0 1 27 28H22.09L16 34.09L9.91 28H5A1 1 0 0 1 4 27V5A1 1 0 0 1 5 4Z"/>
+  </g>
+  <g id="symbol" fill="#ffffff"><use xlink:href="#symbol-art" x="5" y="5"/></g>
+</svg>

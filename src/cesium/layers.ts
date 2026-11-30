@@ -1,0 +1,381 @@
+import * as C from 'cesium'
+import { useMapStore, type Overlay } from '../store/mapStore'
+import { useSettingsStore } from '../store/settingsStore'
+import { appConfig } from '../config/app'
+import { providers } from '../data/providers'
+import { useProviderStore } from '../store/providerStore'
+import type { LayerStatus } from '../store/mapStore'
+import { featureName, loadGeography } from './geography'
+import {
+  geometryStats,
+  type GeoPolygonGeometry,
+} from '../data/area'
+
+/** All asynchronous work belongs to one viewer generation and is ignored after disposal. */
+export function attachLayers(viewer: C.Viewer): () => void {
+  let disposed = false
+  const sources = new Map<Overlay, C.DataSource>()
+  const pending = new Set<string>()
+  const failed = new Set<string>()
+  let satellite: C.ImageryLayer | undefined
+  let eez: C.ImageryLayer | undefined
+  let terrain: C.ArcGISTiledElevationTerrainProvider | undefined
+  const flat = new C.EllipsoidTerrainProvider()
+  function status(
+    id: Overlay | 'terrain' | 'satellite' | 'street' | 'earth',
+    value: LayerStatus,
+  ) {
+    if (id !== 'street' && id !== 'earth')
+      useMapStore.getState().setStatus(id, value)
+    if (
+      id === 'earth' ||
+      id === 'street' ||
+      id === 'satellite' ||
+      id === 'terrain' ||
+      id === 'eez'
+    ) {
+      const store = useProviderStore.getState()
+      if (value === 'idle' || store.connections[id]?.state === value) return
+      store.update(id, {
+        state: value,
+        retrievedAt:
+          value === 'ready'
+            ? Date.now()
+            : (store.connections[id]?.retrievedAt ?? null),
+      })
+    }
+  }
+  const alive = () => !disposed && !viewer.isDestroyed()
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+  function deadline(id: 'satellite' | 'terrain' | 'eez' | 'street' | 'earth') {
+    const timer = setTimeout(() => {
+      timers.delete(timer)
+      if (alive() && !failed.has(id)) {
+        failed.add(id)
+        status(id, 'error')
+        sync()
+      }
+    }, appConfig.requestTimeoutMs)
+    timers.add(timer)
+    return () => {
+      clearTimeout(timer)
+      timers.delete(timer)
+    }
+  }
+  function initialise<T>(promise: Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout>
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('Provider initialization timed out')),
+        appConfig.requestTimeoutMs,
+      )
+      timers.add(timer)
+    })
+    return Promise.race([promise, timeout]).finally(() => {
+      clearTimeout(timer)
+      timers.delete(timer)
+    })
+  }
+  function watchImages(
+    provider: C.ImageryProvider,
+    id: 'satellite' | 'eez' | 'street' | 'earth',
+  ) {
+    let cancel: (() => void) | undefined
+    const requestImage = provider.requestImage.bind(provider)
+    provider.requestImage = (...args) => {
+      const image = requestImage(...args)
+      if (!image) return undefined
+      cancel ??= deadline(id)
+      return Promise.resolve(image).then((result) => {
+        cancel?.()
+        if (alive()) {
+          failed.delete(id)
+          status(id, 'ready')
+        }
+        return result
+      })
+    }
+    provider.errorEvent.addEventListener(() => {
+      cancel?.()
+      if (alive() && !failed.has(id)) {
+        failed.add(id)
+        status(id, 'error')
+        sync()
+      }
+    })
+  }
+  const clamping = new WeakMap<C.DataSource, boolean>()
+  const labels = new WeakMap<C.DataSource, boolean>()
+  function applyClamping(source: C.DataSource, enabled: boolean) {
+    if (clamping.get(source) === enabled) return
+    clamping.set(source, enabled)
+    const reference = new C.ConstantProperty(
+      enabled ? C.HeightReference.CLAMP_TO_GROUND : C.HeightReference.NONE,
+    )
+    for (const entity of source.entities.values) {
+      if (entity.point) entity.point.heightReference = reference
+      if (entity.label) entity.label.heightReference = reference
+      if (entity.polyline)
+        entity.polyline.clampToGround = new C.ConstantProperty(enabled)
+      if (entity.polygon) {
+        entity.polygon.height = new C.ConstantProperty(0)
+        entity.polygon.heightReference = reference
+      }
+    }
+  }
+  function sync() {
+    if (!alive()) return
+    const map = useMapStore.getState()
+    const settings = useSettingsStore.getState()
+    const visible = settings.showMapLayers
+    viewer.imageryLayers.get(0).show = true
+    // Street stays enabled under satellite/weather imagery so unloaded or
+    // missing tiles fall back to the map instead of a blank globe.
+    // A tile failure is local to that tile. Keep cached/successful imagery
+    // visible, with the bundled Earth underneath any missing tiles.
+    viewer.imageryLayers.get(1).show = true
+    if (satellite)
+      satellite.show = map.imagery === 'satellite'
+    if (
+      map.imagery === 'satellite' &&
+      !satellite &&
+      !pending.has('satellite') &&
+      !failed.has('satellite')
+    ) {
+      pending.add('satellite')
+      status('satellite', 'loading')
+      initialise(
+        C.ArcGisMapServerImageryProvider.fromUrl(providers.satellite.url),
+      )
+        .then((provider) => {
+          if (!alive()) return
+          satellite = viewer.imageryLayers.addImageryProvider(provider, 2)
+          watchImages(provider, 'satellite')
+        })
+        .catch(() => {
+          failed.add('satellite')
+          if (alive()) status('satellite', 'error')
+        })
+        .finally(() => {
+          pending.delete('satellite')
+          sync()
+        })
+    }
+    const nextTerrain =
+      map.terrain && terrain && !failed.has('terrain') ? terrain : flat
+    if (viewer.terrainProvider !== nextTerrain)
+      viewer.terrainProvider = nextTerrain
+    if (
+      map.terrain &&
+      !terrain &&
+      !pending.has('terrain') &&
+      !failed.has('terrain')
+    ) {
+      pending.add('terrain')
+      status('terrain', 'loading')
+      initialise(
+        C.ArcGISTiledElevationTerrainProvider.fromUrl(providers.terrain.url),
+      )
+        .then((provider) => {
+          if (!alive()) return
+          terrain = provider
+          let cancel: (() => void) | undefined
+          const request = provider.requestTileGeometry.bind(provider)
+          provider.requestTileGeometry = (...args) => {
+            const result = request(...args)
+            if (!result) return undefined
+            cancel ??= deadline('terrain')
+            return result.then((tile) => {
+              cancel?.()
+              if (alive() && !failed.has('terrain')) status('terrain', 'ready')
+              return tile
+            })
+          }
+          provider.errorEvent.addEventListener(() => {
+            cancel?.()
+            if (alive()) {
+              failed.add('terrain')
+              status('terrain', 'error')
+              sync()
+            }
+          })
+        })
+        .catch(() => {
+          failed.add('terrain')
+          if (alive()) status('terrain', 'error')
+        })
+        .finally(() => {
+          pending.delete('terrain')
+          sync()
+        })
+    }
+    for (const id of Object.keys(map.overlays) as Overlay[]) {
+      const show = visible && map.overlays[id]
+      if (id === 'eez') {
+        if (show && !eez) {
+          const provider = new C.WebMapServiceImageryProvider({
+            url: providers.eez.url,
+            layers: 'eez',
+            parameters: { transparent: true, format: 'image/png' },
+            credit: 'Marine Regions / VLIZ — maritime boundaries and EEZ',
+            maximumLevel: 8,
+          })
+          status('eez', 'loading')
+          watchImages(provider, 'eez')
+          eez = viewer.imageryLayers.addImageryProvider(provider)
+          eez.alpha = 0.65
+        }
+        if (eez) eez.show = show
+        continue
+      }
+      const source = sources.get(id)
+      if (source) {
+        source.show = show
+        applyClamping(
+          source,
+          map.terrain && !!terrain && !failed.has('terrain'),
+        )
+        if (labels.get(source) !== settings.showEntityLabels) {
+          labels.set(source, settings.showEntityLabels)
+          for (const entity of source.entities.values)
+            if (entity.label)
+              entity.label.show = new C.ConstantProperty(
+                settings.showEntityLabels,
+              )
+        }
+      } else if (show && !pending.has(id) && !failed.has(id)) {
+        pending.add(id)
+        status(id, 'loading')
+        const countries = id === 'borders' || id === 'territories'
+        loadGeography(countries ? 'countries' : id)
+          .then(async (data) => {
+            // Polygon outlines rendered as lines avoid unsupported wide WebGL polygon outlines.
+            const toLines = (f: (typeof data.features)[number]) => ({
+              ...f,
+              geometry: {
+                type: 'MultiLineString' as const,
+                coordinates:
+                  f.geometry.type === 'Polygon'
+                    ? f.geometry.coordinates
+                    : (f.geometry.coordinates as unknown[][]).flat(),
+              },
+            })
+            const rendered =
+              id === 'borders'
+                ? {
+                    type: 'FeatureCollection',
+                    features: data.features.map(toLines),
+                  }
+                : countries
+                  ? {
+                      // Territories keep their fill, but dateline-spanning or
+                      // very dense countries (Russia, Antarctica, Fiji…) are
+                      // drawn as outlines — tessellating them crashes the
+                      // Cesium geometry worker ("Too many properties").
+                      type: 'FeatureCollection',
+                      features: data.features.map((f) => {
+                        const geometry = f.geometry as
+                          | GeoPolygonGeometry
+                          | null
+                          | undefined
+                        const stats = geometry
+                          ? geometryStats(geometry)
+                          : { vertices: 0, span: 0 }
+                        return stats.span > 150 || stats.vertices > 1500
+                          ? toLines(f)
+                          : f
+                      }),
+                    }
+                  : data
+            const ds = countries
+              ? await C.GeoJsonDataSource.load(rendered, {
+                  stroke: C.Color.fromCssColorString('#8ca5bf'),
+                  strokeWidth: 1,
+                  fill: C.Color.fromCssColorString('#3b82f6').withAlpha(0.12),
+                  clampToGround: false,
+                })
+              : new C.CustomDataSource(id)
+            if (!alive()) return
+            ds.name = id
+            if (!countries) {
+              const color = C.Color.fromCssColorString(
+                id === 'airports'
+                  ? '#fbbf24'
+                  : id === 'ports'
+                    ? '#22d3ee'
+                    : '#e2e8f0',
+              )
+              for (const feature of data.features) {
+                const [longitude, latitude] = feature.geometry.coordinates as [
+                  number,
+                  number,
+                ]
+                ds.entities.add({
+                  name: featureName(feature),
+                  properties: { placeName: featureName(feature) },
+                  position: C.Cartesian3.fromDegrees(longitude, latitude),
+                  point: {
+                    pixelSize: id === 'cities' ? 5 : 7,
+                    color,
+                    outlineColor: C.Color.BLACK,
+                    outlineWidth: 1,
+                    scaleByDistance: new C.NearFarScalar(1e5, 1.3, 1e7, 0.6),
+                  },
+                  label: {
+                    text: featureName(feature),
+                    font: '12px sans-serif',
+                    fillColor: color,
+                    style: C.LabelStyle.FILL_AND_OUTLINE,
+                    outlineColor: C.Color.BLACK,
+                    outlineWidth: 3,
+                    pixelOffset: new C.Cartesian2(10, -8),
+                    horizontalOrigin: C.HorizontalOrigin.LEFT,
+                    distanceDisplayCondition: new C.DistanceDisplayCondition(
+                      0,
+                      id === 'cities' ? 5e6 : 1.5e6,
+                    ),
+                  },
+                })
+              }
+            }
+            sources.set(id, ds)
+            await viewer.dataSources.add(ds)
+            if (alive()) status(id, 'ready')
+          })
+          .catch(() => {
+            failed.add(id)
+            if (alive()) status(id, 'error')
+          })
+          .finally(() => {
+            pending.delete(id)
+            sync()
+          })
+      }
+    }
+    viewer.scene.requestRender()
+  }
+  const unMap = useMapStore.subscribe((state, previous) => {
+    if (
+      state.imagery !== previous.imagery ||
+      state.terrain !== previous.terrain ||
+      state.overlays !== previous.overlays
+    )
+      sync()
+  })
+  const unSettings = useSettingsStore.subscribe(sync)
+  status('earth', 'loading')
+  watchImages(viewer.imageryLayers.get(0).imageryProvider, 'earth')
+  status('street', 'loading')
+  watchImages(viewer.imageryLayers.get(1).imageryProvider, 'street')
+  const firstSync = setTimeout(() => {
+    timers.delete(firstSync)
+    sync()
+  }, 150)
+  timers.add(firstSync)
+  return () => {
+    disposed = true
+    unMap()
+    unSettings()
+    for (const timer of timers) clearTimeout(timer)
+  }
+}
