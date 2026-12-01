@@ -411,7 +411,10 @@ export function attachLayers(viewer: C.Viewer): () => void {
     )
       sync()
   })
-  const unSettings = useSettingsStore.subscribe(sync)
+  const unSettings = useSettingsStore.subscribe((state, previous) => {
+    if (state.showEntityLabels !== previous.showEntityLabels ||
+        state.showMapLayers !== previous.showMapLayers) sync()
+  })
   const unMove = viewer.camera.moveEnd.addEventListener(updatePlaceLabels)
   status('earth', 'loading')
   watchImages(viewer.imageryLayers.get(0).imageryProvider, 'earth')

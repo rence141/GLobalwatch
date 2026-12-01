@@ -16,6 +16,7 @@ export function SettingsPanel() {
           <option value="high">High</option>
         </select>
       </div>
+      <p className="muted">On phones, globe quality adjusts during movement and restores detail when you stop. This setting does not control Windy.</p>
       <div className="settings-row">
         <label htmlFor="place-labels">Place labels</label>
         <button
