@@ -22,7 +22,7 @@ export function ReferenceClock({ compact = false }: { compact?: boolean }) {
   if (compact)
     return (
       <time
-        className="topbar-clock"
+        className="rail-clock"
         dateTime={now.toISOString()}
         title={`UTC ${utc.format(now)} · Philippine Time ${philippines.format(now)}`}
       >

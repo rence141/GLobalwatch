@@ -53,10 +53,12 @@ export function MapViewport() {
     let detachGlobeWeather = () => {}
     let removeMoveEnd = () => {}
     let removeFirstFrame = () => {}
+    let removePerformanceListeners = () => {}
     let handler: C.ScreenSpaceEventHandler | undefined
     let started = false
     const cleanup = () => {
       removeFirstFrame()
+      removePerformanceListeners()
       removeMoveEnd()
       if (handler && !handler.isDestroyed()) handler.destroy()
       detachNavigation()
@@ -81,6 +83,19 @@ export function MapViewport() {
         const viewer = createViewer(containerRef.current)
         started = true
         applyQuality(useSettingsStore.getState().quality)
+        const updateQuality = () => applyQuality(useSettingsStore.getState().quality)
+        const updateVisibility = () => {
+          viewer.useDefaultRenderLoop = !document.hidden
+          if (!document.hidden) viewer.scene.requestRender()
+        }
+        const mobileQuery = window.matchMedia('(max-width: 900px), (pointer: coarse)')
+        mobileQuery.addEventListener('change', updateQuality)
+        document.addEventListener('visibilitychange', updateVisibility)
+        updateVisibility()
+        removePerformanceListeners = () => {
+          mobileQuery.removeEventListener('change', updateQuality)
+          document.removeEventListener('visibilitychange', updateVisibility)
+        }
         applyMode(useMapStore.getState().mode)
         removeFirstFrame = viewer.scene.postRender.addEventListener(() => {
           performance.mark('globalwatch:map-first-frame')
@@ -198,6 +213,9 @@ export function MapViewport() {
         }, C.ScreenSpaceEventType.LEFT_CLICK)
         let lastUpdate = 0
         handler.setInputAction((event: { endPosition: C.Cartesian2 }) => {
+          // Touch dragging is navigation; avoid terrain raycasts and React
+          // coordinate updates while a phone is already rendering the globe.
+          if (window.matchMedia('(hover: none)').matches) return
           if (performance.now() - lastUpdate < 80) return
           lastUpdate = performance.now()
           const ray = viewer.camera.getPickRay(event.endPosition)

@@ -2,16 +2,12 @@ import { lazy, Suspense, useEffect } from 'react'
 import { MapPanel } from './components/MapPanel'
 import { SettingsPanel } from './components/SettingsPanel'
 import { SourcePanel } from './components/SourcePanel'
-import { appConfig } from './config/app'
 import { RuntimeNotice } from './components/RuntimeNotice'
-import { GeographicSearch } from './components/GeographicSearch'
 import { AreaPanel } from './components/AreaPanel'
 import { SourceSummary } from './components/SourceSummary'
 import { EarthquakePanel } from './components/EarthquakePanel'
 import { MonitoringPanels } from './components/MonitoringPanels'
 import { Toolbar } from './components/Toolbar'
-import { FeedStatus } from './components/FeedStatus'
-import { ReferenceClock } from './components/ReferenceClock'
 import { WorkspaceBanner } from './components/WorkspaceBanner'
 import { MapFocusBadge } from './components/MapFocusBadge'
 import { useDashboardStore, type WorkspaceTab } from './store/dashboardStore'
@@ -41,10 +37,29 @@ const panels: {
     label: 'Monitor',
     body: (active) => (
       <>
+        <nav className="panel-jumpnav" aria-label="Monitor sections">
+          {[
+            ['monitor-area', 'Area'],
+            ['monitor-quakes', 'Quakes'],
+            ['monitor-forecast', 'Forecast'],
+            ['monitor-sources', 'Feeds'],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() =>
+                document
+                  .getElementById(id)
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
         <AreaPanel />
-        <SourceSummary />
         <EarthquakePanel active={active} />
         <MonitoringPanels />
+        <SourceSummary />
       </>
     ),
   },
@@ -93,20 +108,6 @@ export default function App() {
           >
             <MapViewport />
           </Suspense>}
-          <header className="topbar">
-            <span className="topbar-brand" title={appConfig.description}>
-              {appConfig.name}
-            </span>
-            <div className="topbar-search">
-              <GeographicSearch />
-            </div>
-            <select className="map-view-select" aria-label="Main map view" value={view} onChange={event => useMapViewStore.getState().setView(event.target.value as 'globe' | 'windy')}>
-              <option value="globe">3D Globe</option><option value="windy">Windy</option>
-            </select>
-            {view === 'globe' && <button className="weather-launch" onClick={() => useDashboardStore.getState().setPanel('layers')}>Weather layers</button>}
-            <FeedStatus />
-            <ReferenceClock compact />
-          </header>
           <Toolbar />
           {panels.map((entry) => (
             <aside

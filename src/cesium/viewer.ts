@@ -5,6 +5,10 @@ import type { QualityPreset } from '../store/settingsStore'
 
 let viewer: Cesium.Viewer | null = null
 
+export function isMobileMap(): boolean {
+  return window.matchMedia('(max-width: 900px), (pointer: coarse)').matches
+}
+
 const QUALITY_RESOLUTION_SCALE: Record<QualityPreset, number> = {
   low: 0.75,
   medium: 1.0,
@@ -42,6 +46,7 @@ export function createViewer(container: HTMLElement): Cesium.Viewer {
     requestRenderMode: true,
     maximumRenderTimeChange: Infinity,
     shouldAnimate: false,
+    useBrowserRecommendedResolution: true,
   })
 
   // Keep a local Earth underneath remote tiles so a slow provider is not a blank map.
@@ -72,9 +77,15 @@ export function getViewer(): Cesium.Viewer | null {
 export function applyQuality(quality: QualityPreset): void {
   const v = getViewer()
   if (!v) return
-  v.resolutionScale = QUALITY_RESOLUTION_SCALE[quality]
+  const mobile = isMobileMap()
+  // Bound GPU work on phones, including devices with a saved desktop preset.
+  v.targetFrameRate = mobile ? 30 : 60
+  v.resolutionScale = mobile
+    ? Math.min(QUALITY_RESOLUTION_SCALE[quality], 0.75)
+    : QUALITY_RESOLUTION_SCALE[quality]
   v.scene.globe.maximumScreenSpaceError =
-    quality === 'low' ? 4 : quality === 'medium' ? 2 : 1
+    mobile || quality === 'low' ? 4 : quality === 'medium' ? 2 : 1
+  v.scene.postProcessStages.fxaa.enabled = !mobile
   v.scene.requestRender()
 }
 

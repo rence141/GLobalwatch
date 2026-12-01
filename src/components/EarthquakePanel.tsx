@@ -34,6 +34,7 @@ export function EarthquakePanel({ active }: { active: boolean }) {
   const freshness = snapshotFreshness(snapshot?.generatedAt ?? null, now)
   return (
     <section
+      id="monitor-quakes"
       className="panel-section earthquake-panel"
       aria-label="Earthquake monitoring"
     >

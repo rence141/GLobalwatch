@@ -16,8 +16,8 @@ function stateLabel(
   return 'Tiles received'
 }
 
-/** Compact feed-health indicator for the top bar; click opens provider detail. */
-export function FeedStatus() {
+/** Compact feed-health indicator for the tool rail; click opens provider detail. */
+export function FeedStatus({ compact = false }: { compact?: boolean }) {
   const connections = useProviderStore((state) => state.connections)
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -54,27 +54,46 @@ export function FeedStatus() {
         : 'idle'
 
   return (
-    <div className="feed-status" ref={root}>
+    <div className={`feed-status${compact ? ' rail' : ''}`} ref={root}>
       <button
-        className={`feed-status-button tone-${tone}`}
+        className={`feed-status-button tone-${tone}${compact ? ' icon-only' : ''}`}
         aria-expanded={open}
         aria-haspopup="true"
+        aria-label={
+          compact
+            ? `Data feed status: ${
+                errors
+                  ? `${errors} feed${errors === 1 ? '' : 's'} degraded`
+                  : loading
+                    ? 'Feeds loading'
+                    : entries.length
+                      ? 'Feeds live'
+                      : 'No feeds'
+              }`
+            : undefined
+        }
         onClick={() => setOpen((value) => !value)}
         title="Data feed status"
       >
         <span className="feed-dot" aria-hidden="true" />
-        <span className="feed-status-label">
-          {errors
-            ? `${errors} feed${errors === 1 ? '' : 's'} degraded`
-            : loading
-              ? 'Feeds loading'
-              : entries.length
-                ? 'Feeds live'
-                : 'No feeds'}
-        </span>
+        {!compact && (
+          <span className="feed-status-label">
+            {errors
+              ? `${errors} feed${errors === 1 ? '' : 's'} degraded`
+              : loading
+                ? 'Feeds loading'
+                : entries.length
+                  ? 'Feeds live'
+                  : 'No feeds'}
+          </span>
+        )}
       </button>
       {open && (
-        <div className="feed-popover" role="dialog" aria-label="Provider health">
+        <div
+          className={`feed-popover${compact ? ' rail' : ''}`}
+          role="dialog"
+          aria-label="Provider health"
+        >
           {entries.length === 0 && (
             <p className="map-note">No provider connections reported yet.</p>
           )}

@@ -37,7 +37,11 @@ export function ForecastPanel() {
   const data = forecast.forecast
   const current = data?.current
   return (
-    <section className="panel-section" aria-label="Weather forecast">
+    <section
+      id="monitor-forecast"
+      className="panel-section"
+      aria-label="Weather forecast"
+    >
       <div className="section-heading">
         <h2>Weather forecast</h2>
         <span className="status-tag">

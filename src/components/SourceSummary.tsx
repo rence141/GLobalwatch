@@ -9,6 +9,7 @@ export function SourceSummary() {
   const failed = entries.filter((entry) => entry.state === 'error').length
   return (
     <section
+      id="monitor-sources"
       className="panel-section source-summary"
       aria-label="Source health overview"
     >

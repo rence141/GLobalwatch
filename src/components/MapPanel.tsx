@@ -9,6 +9,7 @@ import { useDashboardStore } from '../store/dashboardStore'
 import { useHazardStore } from '../store/hazardStore'
 import { useGfmStore } from '../store/gfmStore'
 import { useEonetStore } from '../store/eonetStore'
+import { useMemo } from 'react'
 import { useMapViewStore } from '../store/mapViewStore'
 import { basemapThumb } from '../data/basemapThumbs'
 import {
@@ -160,6 +161,21 @@ export function MapPanel() {
     ...weatherLayers,
   ] as const
 
+  // Thumbnails are memoized: time-bucketed URLs must not churn on every
+  // store update or the preview images reload and flash the color fallback.
+  const gfmSceneId = gfm.scenes[0]?.id
+  const thumbs = useMemo(() => {
+    const map = new Map<string, string | null>()
+    for (const id of basemapOptions) {
+      const weatherId = (weatherLayers as readonly string[]).includes(id)
+        ? (id as (typeof weatherLayers)[number])
+        : null
+      map.set(id, basemapThumb(id, weatherId, gfm.scenes))
+    }
+    return map
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gfmSceneId])
+
   const hazardToggle = (type: HazardType) => () => {
     if (hazards.enabled && hazards.visible[type]) hazards.toggle(type)
     else {
@@ -187,10 +203,7 @@ export function MapPanel() {
       <Category title="Basemap">
         <div className="basemap-grid" role="radiogroup" aria-label="Base map">
           {basemapOptions.map((id) => {
-            const weatherId = (weatherLayers as readonly string[]).includes(id)
-              ? (id as (typeof weatherLayers)[number])
-              : null
-            const thumb = basemapThumb(id, weatherId, gfm.scenes)
+            const thumb = thumbs.get(id) ?? null
             return (
               <button
                 key={id}

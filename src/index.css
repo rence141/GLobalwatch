@@ -597,7 +597,7 @@ select.full-width {
 }
 .map-focus-badge {
   position: absolute;
-  top: 60px;
+  top: 12px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 2;
@@ -658,7 +658,7 @@ select.full-width {
 .map-hazard-controls {
   position: absolute;
   z-index: 3;
-  top: 60px;
+  top: 12px;
   right: 12px;
   width: min(292px, calc(100% - 24px));
   max-height: calc(100% - 68px);
@@ -932,94 +932,120 @@ select.full-width {
   cursor: default;
 }
 
-/* ArcGIS-style map-first workspace: top bar + icon rail + floating panels */
-.topbar {
+/* Icon-rail workspace: panels and popovers float over the globe */
+.tool-rail {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
+  top: 12px;
+  left: 8px;
   z-index: 6;
-  height: 52px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 0 12px 0 68px;
+  gap: 4px;
+  padding: 6px;
   background: var(--panel);
-  border-bottom: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  scrollbar-width: none;
 }
-.topbar-brand {
+.rail-brand {
   font-family: var(--mono);
   font-weight: 700;
-  letter-spacing: 2px;
-  font-size: 12px;
+  font-size: 11px;
+  letter-spacing: 1px;
   color: var(--text-h);
-  white-space: nowrap;
+  padding: 4px 0 6px;
+  border-bottom: 1px solid var(--border);
+  width: 100%;
+  text-align: center;
+  margin-bottom: 2px;
+}
+.rail-divider {
+  width: 28px;
+  height: 1px;
+  background: var(--border);
+  margin: 2px 0;
   flex-shrink: 0;
 }
-.topbar-search {
-  flex: 1;
-  min-width: 0;
-  max-width: 460px;
-  position: relative;
+.rail-popover-slot {
+  display: flex;
+  justify-content: center;
 }
-.topbar-search .search-panel {
+.rail-popover {
+  position: absolute;
+  left: calc(100% + 8px);
+  bottom: 8px;
+  z-index: 30;
+  width: min(300px, calc(100vw - 90px));
+  max-height: 70vh;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+  padding: 10px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.rail-popover.search-popover {
+  bottom: auto;
+  top: 12px;
+  width: min(320px, calc(100vw - 90px));
+}
+.search-popover .search-panel {
   background: transparent;
   border: 0;
   padding: 0;
   margin: 0;
 }
-.topbar-search .search-panel label {
+.search-popover .search-panel label {
   display: none;
 }
-.topbar-search .search-form {
+.search-popover .search-form {
   margin-top: 0;
 }
-.topbar-search input {
+.search-popover input {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--text-h);
   font-family: var(--sans);
   font-size: 12px;
-  padding: 6px 10px;
+  padding: 7px 10px;
   width: 100%;
 }
-.topbar-search input:focus {
+.search-popover input:focus {
   border-color: var(--accent);
   outline: none;
 }
-.topbar-search .search-results {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  z-index: 20;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  max-height: 260px;
+.search-popover .search-results {
+  margin-top: 6px;
+  max-height: 240px;
   overflow-y: auto;
 }
-.topbar-clock {
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--text-2);
-  white-space: nowrap;
-  flex-shrink: 0;
+.rail-clock { font-family: var(--mono); font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.clock-popover time {
+  font-size: 12px;
 }
-.tool-rail {
-  position: absolute;
-  top: 60px;
-  left: 8px;
-  z-index: 6;
+.feed-status.rail {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 6px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  justify-content: center;
+}
+.feed-status-button.icon-only {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 6px;
+}
+.feed-popover.rail {
+  left: calc(100% + 8px);
+  right: auto;
+  top: auto;
+  bottom: 0;
+  max-height: 55vh;
 }
 .tool-button {
   display: flex;
@@ -1055,7 +1081,7 @@ select.full-width {
 }
 .floating-panel {
   position: absolute;
-  top: 60px;
+  top: 12px;
   left: 72px;
   bottom: 12px;
   z-index: 5;
@@ -1257,6 +1283,61 @@ select.full-width {
   color: var(--text-2);
   line-height: 1.4;
 }
+.panel-jumpnav {
+  display: flex;
+  gap: 6px;
+  position: sticky;
+  top: -10px;
+  z-index: 2;
+  padding: 2px 0 8px;
+  margin: -2px 0 0;
+  background: var(--panel);
+}
+.panel-jumpnav button {
+  flex: 1;
+  padding: 6px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--text-2);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.panel-jumpnav button:hover {
+  color: var(--text-h);
+  border-color: var(--accent);
+}
+.panel-section.collapsible > summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-h);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.panel-section.collapsible > summary::before {
+  content: '▸';
+  color: var(--text-2);
+  font-size: 10px;
+}
+.panel-section.collapsible[open] > summary::before {
+  content: '▾';
+}
+.panel-section.collapsible > summary::-webkit-details-marker {
+  display: none;
+}
+.panel-section.collapsible[open] > summary {
+  margin-bottom: 10px;
+}
+.panel-section.collapsible:not([open]) > summary {
+  margin-bottom: 0;
+}
 /* Feed status indicator + popover */
 .feed-status {
   position: relative;
@@ -1339,26 +1420,46 @@ select.full-width {
   white-space: nowrap;
 }
 @media (max-width: 720px) {
-  .topbar {
-    padding-left: 64px;
-    gap: 8px;
-  }
-  .topbar-search {
-    max-width: none;
-  }
-  .topbar-clock {
-    display: none;
-  }
   .tool-rail {
     top: auto;
     bottom: 8px;
     left: 8px;
+    right: 8px;
     flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
     padding: 4px;
+    gap: 2px;
+    overflow-x: auto;
   }
   .tool-button {
-    width: 46px;
+    width: 44px;
+    min-width: 44px;
     padding: 6px 2px 4px;
+  }
+  .tool-label {
+    display: none;
+  }
+  .rail-brand {
+    border-bottom: 0;
+    padding: 4px 6px;
+    width: auto;
+  }
+  .rail-divider {
+    width: 1px;
+    height: 28px;
+    margin: 0 4px;
+  }
+  .rail-popover {
+    left: 8px;
+    right: 8px;
+    bottom: 64px;
+    width: auto;
+    max-height: 60vh;
+  }
+  .rail-popover.search-popover {
+    top: auto;
+    bottom: 64px;
   }
   .floating-panel {
     top: auto;
@@ -1367,12 +1468,6 @@ select.full-width {
     right: 8px;
     width: auto;
     max-height: 55%;
-  }
-  .map-focus-badge {
-    top: 60px;
-  }
-  .map-hazard-controls {
-    top: 60px;
   }
 }
 @media (max-width: 640px) {
@@ -1444,7 +1539,6 @@ select.full-width {
   min-width: 44px;
 }
 
-.weather-launch { white-space: nowrap; padding: 6px 8px; color: #d7efff; background: #173044; border: 1px solid #386681; border-radius: 5px; }
 .globe-weather-controls { display: grid; gap: 8px; }
 .forecast-layer-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 .forecast-layer-buttons button { font-size: 12px; padding: 6px 8px; }
@@ -1458,9 +1552,8 @@ select.full-width {
 .forecast-scale { display: flex; align-items: end; gap: 5px; }
 .forecast-scale span { flex: 1; }
 .forecast-scale i { display: block; height: 6px; margin-bottom: 3px; }
-@media (max-width: 640px) { .weather-launch { font-size: 10px; padding: 5px; } .globe-weather-legend { bottom: 35px; font-size: 10px; } }
-.map-view-select { width: 100px; flex-shrink: 0; font-size: 12px; }
-.windy-workspace { position: absolute; inset: 52px 0 0; display: flex; flex-direction: column; }
+@media (max-width: 640px) { .globe-weather-legend { bottom: 35px; font-size: 10px; } }
+.windy-workspace { position: absolute; inset: 0; display: flex; flex-direction: column; }
 .windy-map-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; padding: 10px 14px 10px 82px; background: #142332; border-bottom: 1px solid #344e64; font-size: 12px; }
 .windy-map-controls label { display: flex; align-items: center; gap: 8px; }
 .windy-map-controls select { max-width: 185px; }
@@ -1470,12 +1563,6 @@ select.full-width {
 .windy-map-surface iframe { width: 100%; height: 100%; border: 0; position: absolute; }
 .windy-map-loading { position: absolute; z-index: 1; margin: 12px 12px 12px 82px; padding: 10px; background: #142332; font-size: 12px; pointer-events: none; }
 @media (max-width: 640px) {
-  .topbar { height: 96px; padding: 8px 10px; flex-wrap: wrap; align-content: center; }
-  .topbar-brand { flex: 1; font-size: 10px; letter-spacing: 1px; }
-  .topbar-search { order: 5; flex-basis: 100%; max-width: none; }
-  .topbar .weather-launch { display: none; }
-  .map-view-select { width: 92px; font-size: 11px; }
-  .windy-workspace { top: 96px; }
   .windy-map-controls { padding-left: 10px; gap: 8px; font-size: 11px; }
   .windy-map-controls small { flex-basis: 100%; }
   .windy-map-controls select { max-width: 165px; }
@@ -1502,3 +1589,6 @@ select.full-width {
 @keyframes map-status-in { from { opacity: 0; margin-bottom: -6px; } to { opacity: 1; margin-bottom: 0; } }
 @media (max-width: 640px) { .map-loading-status { bottom: 106px; padding: 16px; gap: 12px; width: calc(100% - 24px); } .map-loading-copy strong { font-size: 14px; } .map-loading-copy small { letter-spacing: 1px; font-size: 7px; } }
 @media (prefers-reduced-motion: reduce) { .map-loading-status, .map-loading-track span, .map-loading-symbol .map-loading-orbit { animation: none; } }
+@media (max-width: 900px), (pointer: coarse) {
+  .map-loading-status { backdrop-filter: none; background: #142231; }
+}

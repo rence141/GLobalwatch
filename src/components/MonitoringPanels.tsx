@@ -11,11 +11,8 @@ export function MonitoringPanels() {
   return (
     <>
       <ForecastPanel />
-      <section
-        className="panel-section"
-        aria-label="Civilian monitoring availability"
-      >
-        <h2>Civilian monitoring</h2>
+      <details className="panel-section collapsible">
+        <summary>Civilian monitoring</summary>
         <div className="capability-row">
           <div>
             <h3>Aviation</h3>
@@ -40,17 +37,16 @@ export function MonitoringPanels() {
           Airport and seaport buttons enable static reference locations, not
           traffic observations.
         </p>
-      </section>
-      <section className="panel-section" aria-label="Readiness overview">
-        <div className="section-heading">
-          <h2>Readiness</h2>
-          <span className="status-tag">Unknown</span>
-        </div>
+      </details>
+      <details className="panel-section collapsible">
+        <summary>
+          Readiness <span className="status-tag">Unknown</span>
+        </summary>
         <p>
           No verified preparedness assessments or resource inventories have been
           connected. No readiness score is assigned.
         </p>
-      </section>
+      </details>
     </>
   )
 }

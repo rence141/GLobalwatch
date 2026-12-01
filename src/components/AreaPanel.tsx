@@ -41,7 +41,11 @@ export function AreaPanel() {
   const referenceLabel =
     selectedCountry?.extent === 'land' ? 'Land extent' : 'EEZ extent'
   return (
-    <section className="panel-section" aria-label="Area of interest">
+    <section
+      id="monitor-area"
+      className="panel-section"
+      aria-label="Area of interest"
+    >
       <div className="section-heading">
         <h2>Area of interest</h2>
         <span className="status-tag">
