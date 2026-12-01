@@ -61,7 +61,7 @@ interface DashboardState {
   showEarthquakes: boolean
   showAreaOutline: boolean
   zoomTier: ZoomTier
-  setArea: (area: FocusArea) => void
+  setArea: (area: FocusArea, persist?: boolean) => void
   setPanel: (panel: WorkspacePanel) => void
   beginSelection: () => void
   cancelSelection: () => void
@@ -104,7 +104,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
   showEarthquakes: true,
   showAreaOutline: readAreaOutline(),
   zoomTier: 'global',
-  setArea: (area) => {
+  setArea: (area, persist = true) => {
     if (!isBounds(area.bounds) || !area.name.trim()) return
     const normalized = { ...area, name: area.name.trim().slice(0, 80) }
     set({
@@ -119,6 +119,7 @@ export const useDashboardStore = create<DashboardState>((set, get) => ({
       selectedVesselId: null,
       selectedPlace: null,
     })
+    if (!persist) return
     try {
       localStorage.setItem('globalwatch.focus', JSON.stringify(normalized))
     } catch {

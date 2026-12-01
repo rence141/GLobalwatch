@@ -10,7 +10,7 @@ import { useHazardStore } from '../store/hazardStore'
 import { useGfmStore } from '../store/gfmStore'
 import { useEonetStore } from '../store/eonetStore'
 import { useMemo } from 'react'
-import { useMapViewStore } from '../store/mapViewStore'
+import { useMapViewStore, windyLayers, type WindyLayer } from '../store/mapViewStore'
 import { basemapThumb } from '../data/basemapThumbs'
 import {
   hazardTypes,
@@ -148,6 +148,7 @@ function Category({ title, children }: { title: string; children: React.ReactNod
 
 export function MapPanel() {
   const view = useMapViewStore(state => state.view)
+  const windyLayer = useMapViewStore(state => state.windyLayer)
   const map = useMapStore()
   const dashboard = useDashboardStore()
   const hazards = useHazardStore()
@@ -193,7 +194,10 @@ export function MapPanel() {
 
   if (view === 'windy') return <section className="panel-section" aria-label="Map layers">
     <div className="panel-title">Windy map</div>
-    <p>Choose Winds, Temperature, Waves, Rain accumulation or Thunderstorms above the main map. Use Windy’s timeline and legend for forecast time and units.</p>
+    <div className="windy-layer-options" role="group" aria-label="Weather layers">
+      {Object.entries(windyLayers).map(([id, label]) => <button key={id} aria-pressed={windyLayer === id} onClick={() => useMapViewStore.getState().setWindyLayer(id as WindyLayer)}>{label}</button>)}
+    </div>
+    <p>Use Windy’s timeline and legend for forecast time and units.</p>
     <p>Cyclone tracker opens Windy’s full tracker. Global Watch earthquake and disaster markers are available on the 3D Globe.</p>
     <button onClick={() => useMapViewStore.getState().setView('globe')}>Return to 3D Globe</button>
   </section>

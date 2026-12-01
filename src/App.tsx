@@ -9,7 +9,7 @@ import { EarthquakePanel } from './components/EarthquakePanel'
 import { MonitoringPanels } from './components/MonitoringPanels'
 import { Toolbar } from './components/Toolbar'
 import { WorkspaceBanner } from './components/WorkspaceBanner'
-import { MapFocusBadge } from './components/MapFocusBadge'
+import { LocationStartup } from './components/LocationStartup'
 import { useDashboardStore, type WorkspaceTab } from './store/dashboardStore'
 import { MonitoringLifecycle } from './components/MonitoringLifecycle'
 import { MapHazardControls } from './components/MapHazardControls'
@@ -57,6 +57,7 @@ const panels: {
           ))}
         </nav>
         <AreaPanel />
+        <MapHazardControls />
         <EarthquakePanel active={active} />
         <MonitoringPanels />
         <SourceSummary />
@@ -96,6 +97,7 @@ export default function App() {
       <WorkspaceBanner />
       <RuntimeNotice />
       <MonitoringLifecycle />
+      <LocationStartup />
       <main className="app-main">
         <section className={`map-frame map-view-${view}`} aria-label="Geographic workspace">
           {view === 'globe' && <LoadingScreen />}
@@ -109,10 +111,21 @@ export default function App() {
             <MapViewport />
           </Suspense>}
           <Toolbar />
+          <button
+            className="map-layers-shortcut"
+            aria-label="Map layers"
+            aria-expanded={panel === 'layers'}
+            aria-controls="workspace-layers"
+            onClick={() => useDashboardStore.getState().setPanel(panel === 'layers' ? null : 'layers')}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m12 3-9 5 9 5 9-5-9-5Zm-9 10 9 5 9-5M3 18l9 5 9-5" /></svg>
+            Layers
+          </button>
           {panels.map((entry) => (
             <aside
               key={entry.id}
-              className={`floating-panel${panel === entry.id ? ' open' : ''}`}
+              id={`workspace-${entry.id}`}
+              className={`floating-panel${entry.id === 'layers' ? ' layers-side-panel' : ''}${panel === entry.id ? ' open' : ''}`}
               aria-label={`${entry.label} panel`}
               aria-hidden={panel !== entry.id}
               inert={panel !== entry.id}
@@ -134,7 +147,7 @@ export default function App() {
               </div>
             </aside>
           ))}
-          {view === 'globe' && <><MapFocusBadge /><MapHazardControls /><MapEventPopup /><GlobeWeatherLegend /></>}
+          {view === 'globe' && <><MapEventPopup /><GlobeWeatherLegend /></>}
         </section>
       </main>
     </>
