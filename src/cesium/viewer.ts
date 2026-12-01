@@ -117,7 +117,8 @@ export function createViewer(container: HTMLElement): Cesium.Viewer {
 
   viewer.camera.flyTo({
     destination: Cesium.Cartesian3.fromDegrees(0, 20, 25_000_000),
-    duration: 0,
+    duration: 3,
+    easingFunction: Cesium.EasingFunction.CUBIC_OUT,
   })
 
   return viewer
