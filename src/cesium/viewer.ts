@@ -3,6 +3,7 @@ import 'cesium/Build/Cesium/Widgets/widgets.css'
 import { providers } from '../data/providers'
 import type { QualityPreset } from '../store/settingsStore'
 import { useProviderStore } from '../store/providerStore'
+import { useSettingsStore } from '../store/settingsStore'
 
 let viewer: Cesium.Viewer | null = null
 
@@ -84,6 +85,24 @@ export function createViewer(container: HTMLElement): Cesium.Viewer {
   // 100-tile cache near the pole, causing constant evict/reload flicker.
   viewer.scene.globe.tileCacheSize = 400
 
+  // Temporarily reduce quality during camera movement on mobile for smoother zoom.
+  const mobile = isMobileMap()
+  if (mobile) {
+    let moveStartQuality: QualityPreset | null = null
+    viewer.camera.moveStart.addEventListener(() => {
+      const currentQuality = useSettingsStore.getState().quality
+      moveStartQuality = currentQuality
+      // Drop to lowest quality during movement
+      applyQuality('low')
+    })
+    viewer.camera.moveEnd.addEventListener(() => {
+      if (moveStartQuality) {
+        applyQuality(moveStartQuality)
+        moveStartQuality = null
+      }
+    })
+  }
+
   // Track tile loading progress for the loading screen.
   const tileLoadHandler = (queueLength: number) => {
     if (queueLength === 0 && viewer) {
@@ -114,16 +133,18 @@ export function applyQuality(quality: QualityPreset): void {
   const mobile = isMobileMap()
   // Keep the drawing buffer and tile detail stable throughout gestures.
   // Resizing on moveStart/moveEnd causes visible flashes on mobile GPUs.
-  v.targetFrameRate = mobile ? 30 : 60
+  v.targetFrameRate = mobile ? 24 : 60
   v.resolutionScale = mobile
-    ? quality === 'low' ? 0.625 : quality === 'medium' ? 0.75 : 0.875
+    ? quality === 'low' ? 0.5 : quality === 'medium' ? 0.625 : 0.75
     : QUALITY_RESOLUTION_SCALE[quality]
   v.scene.globe.maximumScreenSpaceError =
-    mobile ? quality === 'low' ? 4 : 3
+    mobile ? quality === 'low' ? 6 : quality === 'medium' ? 5 : 4
       : quality === 'low' ? 4 : quality === 'medium' ? 2 : 1
   v.scene.msaaSamples = mobile ? 1 : 4
   v.scene.globe.showGroundAtmosphere = !mobile
   v.scene.postProcessStages.fxaa.enabled = !mobile
+  // Reduce tile cache on mobile to lower memory pressure during zoom.
+  if (mobile) v.scene.globe.tileCacheSize = 200
   v.scene.requestRender()
 }
 
