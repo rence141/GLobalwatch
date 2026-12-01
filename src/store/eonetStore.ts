@@ -43,9 +43,9 @@ const ENABLED_KEY = 'globalwatch.monitoring.eonet'
 
 function enabledByDefault() {
   try {
-    return localStorage.getItem(ENABLED_KEY) !== 'false'
+    return localStorage.getItem(ENABLED_KEY) === 'true'
   } catch {
-    return true
+    return false
   }
 }
 

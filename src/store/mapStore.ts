@@ -31,12 +31,12 @@ const defaults = {
   mode: '3d' as const,
   terrain: false,
   overlays: {
-    borders: true,
+    borders: false,
     territories: false,
     eez: false,
     airports: false,
     ports: false,
-    cities: true,
+    cities: false,
     provinces: false,
   },
 }

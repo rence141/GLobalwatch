@@ -23,9 +23,9 @@ interface HazardState {
 const key = 'globalwatch.monitoring.hazards'
 function enabledByDefault() {
   try {
-    return localStorage.getItem(key) !== 'false'
+    return localStorage.getItem(key) === 'true'
   } catch {
-    return true
+    return false
   }
 }
 let generation = 0

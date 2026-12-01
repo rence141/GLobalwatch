@@ -31,9 +31,9 @@ let sequence = 0
 
 function enabledByDefault() {
   try {
-    return localStorage.getItem(ENABLED_KEY) !== 'false'
+    return localStorage.getItem(ENABLED_KEY) === 'true'
   } catch {
-    return true
+    return false
   }
 }
 

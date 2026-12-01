@@ -2,6 +2,7 @@ import * as Cesium from 'cesium'
 import 'cesium/Build/Cesium/Widgets/widgets.css'
 import { providers } from '../data/providers'
 import type { QualityPreset } from '../store/settingsStore'
+import { useProviderStore } from '../store/providerStore'
 
 let viewer: Cesium.Viewer | null = null
 
@@ -82,6 +83,19 @@ export function createViewer(container: HTMLElement): Cesium.Viewer {
   // Many stacked imagery layers (basemap, weather, flood) exceed the default
   // 100-tile cache near the pole, causing constant evict/reload flicker.
   viewer.scene.globe.tileCacheSize = 400
+
+  // Track tile loading progress for the loading screen.
+  const tileLoadHandler = (queueLength: number) => {
+    if (queueLength === 0 && viewer) {
+      useProviderStore.getState().update('earth', {
+        state: 'ready',
+        retrievedAt: Date.now(),
+      })
+      viewer.scene.globe.tileLoadProgressEvent.removeEventListener(tileLoadHandler)
+    }
+  }
+  viewer.scene.globe.tileLoadProgressEvent.addEventListener(tileLoadHandler)
+
   viewer.camera.flyTo({
     destination: Cesium.Cartesian3.fromDegrees(0, 20, 25_000_000),
     duration: 0,
