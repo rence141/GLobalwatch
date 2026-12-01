@@ -14,10 +14,6 @@ const THUMB_LON = 140
 const THUMB_LAT = 10
 const THUMB_Z = 5
 
-// WMS 1.1.1 uses lon/lat axis order for EPSG:4326.
-const WMS_BBOX = '100,0,170,30'
-const WMS_TIME = () => new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')
-
 function slippy(lon: number, lat: number, z: number) {
   const n = 2 ** z
   const x = Math.floor(((lon + 180) / 360) * n)
@@ -41,11 +37,6 @@ const GIBS_LAYERS: Partial<Record<WeatherLayer, { provider: string; refreshMs: n
   precipitation: { provider: 'imerg', refreshMs: 24 * 60 * 60_000, lagMs: 36 * 60 * 60_000 },
 }
 
-const WMS_LAYERS: Partial<Record<WeatherLayer, string>> = {
-  himawari: 'mumi:worldcloudmap_ir108',
-  airmass: 'mumi:wideareacoverage_rgb_airmass',
-}
-
 function gibsThumb(providerKey: string, refreshMs: number, lagMs: number): string {
   const { x, y } = slippy(THUMB_LON, THUMB_LAT, THUMB_Z)
   return providers[providerKey as keyof typeof providers].url
@@ -53,15 +44,6 @@ function gibsThumb(providerKey: string, refreshMs: number, lagMs: number): strin
     .replace('{z}', String(THUMB_Z))
     .replace('{y}', String(y))
     .replace('{x}', String(x))
-}
-
-function wmsThumb(layer: string): string {
-  return (
-    'https://view.eumetsat.int/geoserver/wms?service=WMS&version=1.1.1' +
-    '&request=GetMap&layers=' + encodeURIComponent(layer) +
-    '&styles=&srs=EPSG%3A4326&bbox=' + WMS_BBOX +
-    '&width=160&height=90&format=image%2Fpng&time=' + encodeURIComponent(WMS_TIME())
-  )
 }
 
 export function basemapThumb(
@@ -75,7 +57,10 @@ export function basemapThumb(
   }
   if (id === 'satellite') {
     const { x, y } = slippy(THUMB_LON, THUMB_LAT, THUMB_Z)
-    return `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${THUMB_Z}/${y}/${x}`
+    return providers.satellite.url
+      .replace('{z}', String(THUMB_Z))
+      .replace('{y}', String(y))
+      .replace('{x}', String(x))
   }
   if (id === 'gfm') {
     const scene = gfmScenes[0]
@@ -93,8 +78,6 @@ export function basemapThumb(
   if (weatherId) {
     const gibs = GIBS_LAYERS[weatherId]
     if (gibs) return gibsThumb(gibs.provider, gibs.refreshMs, gibs.lagMs)
-    const wms = WMS_LAYERS[weatherId]
-    if (wms) return wmsThumb(wms)
   }
   return null
 }

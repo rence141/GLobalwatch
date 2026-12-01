@@ -55,44 +55,26 @@ export function EarthquakePanel({ active }: { active: boolean }) {
         </span>
       </div>
       <p className="map-note">
-        USGS/NEIC FDSN catalog · M2.5+ · past{' '}
-        {feed.feedRange === 'month' ? '30 days' : '24 hours'} · filtered to{' '}
+        USGS/NEIC · M2.5+ · past{' '}
+        {feed.feedRange === 'month' ? '30 days' : '24 hours'} ·{' '}
         {dashboard.area.name}
       </p>
       {!feed.enabled ? (
         <p className="map-note">
-          Monitoring is paused. Resume updates from <strong>Hazards on map</strong>.
+          Paused — resume from <strong>Hazards on map</strong>.
         </p>
       ) : (
         <>
-          <p className="map-note">
-            Updates automatically every 60 seconds while this page is visible.
-          </p>
           {feed.state === 'error' && (
             <p role="status" className="map-error">
               {feed.error}.{' '}
               {snapshot
-                ? 'Showing the previous snapshot; current coverage is unknown.'
+                ? 'Showing the previous snapshot.'
                 : 'No report data available.'}
             </p>
           )}
           {snapshot && (
             <>
-              <p className="snapshot-time">
-                Feed generated:{' '}
-                {snapshot.generatedAt === null
-                  ? 'not provided'
-                  : utc(snapshot.generatedAt)}
-              </p>
-              <p className="snapshot-time">
-                Retrieved:{' '}
-                {feed.retrievedAt === null ? 'unknown' : utc(feed.retrievedAt)}
-              </p>
-              {(freshness !== 'recent' || feed.state === 'error') && (
-                <p className="map-error" role="status">
-                  Do not interpret this snapshot as current coverage.
-                </p>
-              )}
               <div className="settings-row">
                 <label htmlFor="quake-layer">Show reports on map</label>
                 <button
@@ -123,13 +105,12 @@ export function EarthquakePanel({ active }: { active: boolean }) {
                 {reports.length === 1 ? 'report' : 'reports'}
               </p>
               {reports.length === 0 && (
-                <p>
-                  No reports in this feed match the selected extent. This does
-                  not establish safe conditions or complete coverage.
+                <p className="map-note">
+                  No reports in this area — not a safety assessment.
                 </p>
               )}
               <div className="report-list">
-                {reports.slice(0, 40).map((report) => (
+                {reports.slice(0, 15).map((report) => (
                   <button
                     key={report.id}
                     className={
@@ -159,16 +140,10 @@ export function EarthquakePanel({ active }: { active: boolean }) {
                   </button>
                 ))}
               </div>
-              {reports.length > 40 && (
+              {reports.length > 15 && (
                 <p className="map-note">
-                  Showing the latest 40 matching reports. Narrow the extent for
-                  a regional list.
-                </p>
-              )}
-              {snapshot.omitted > 0 && (
-                <p className="map-note">
-                  {snapshot.omitted} incomplete or duplicate source records
-                  omitted.
+                  Showing the latest 15 of {reports.length} — narrow the area
+                  for a shorter list.
                 </p>
               )}
               {selected && (
@@ -209,18 +184,50 @@ export function EarthquakePanel({ active }: { active: boolean }) {
           )}
         </>
       )}
-      <p className="map-note">
-        Source:{' '}
-        <a
-          href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php"
-          target="_blank"
-          rel="noreferrer"
-        >
-          U.S. Geological Survey
-        </a>
-        . Event times are supplied by USGS. A source report is not a
-        confirmation of damage, an emergency declaration or a tsunami warning.
-      </p>
+      <details className="feed-details">
+        <summary>Feed details &amp; source</summary>
+        {snapshot && (
+          <>
+            <p className="snapshot-time">
+              Feed generated:{' '}
+              {snapshot.generatedAt === null
+                ? 'not provided'
+                : utc(snapshot.generatedAt)}
+            </p>
+            <p className="snapshot-time">
+              Retrieved:{' '}
+              {feed.retrievedAt === null ? 'unknown' : utc(feed.retrievedAt)}
+            </p>
+            {(freshness !== 'recent' || feed.state === 'error') && (
+              <p className="map-error" role="status">
+                Do not interpret this snapshot as current coverage.
+              </p>
+            )}
+            {snapshot.omitted > 0 && (
+              <p className="map-note">
+                {snapshot.omitted} incomplete or duplicate source records
+                omitted.
+              </p>
+            )}
+          </>
+        )}
+        <p className="map-note">
+          Updates automatically every 60 seconds while this page is visible.
+        </p>
+        <p className="map-note">
+          Source:{' '}
+          <a
+            href="https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php"
+            target="_blank"
+            rel="noreferrer"
+          >
+            U.S. Geological Survey
+          </a>
+          . Event times are supplied by USGS. A source report is not a
+          confirmation of damage, an emergency declaration or a tsunami
+          warning.
+        </p>
+      </details>
     </section>
   )
 }

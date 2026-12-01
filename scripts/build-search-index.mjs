@@ -126,6 +126,11 @@ export async function buildRenderLayers() {
             labelLatitude: feature.properties.LABEL_Y,
             labelRank: feature.properties.LABELRANK,
           } : {}),
+          // City temperature labels show the most important places first.
+          ...(kind === 'cities' ? {
+            population: Number(feature.properties.POP_MAX) || 0,
+            labelRank: feature.properties.LABELRANK,
+          } : {}),
         },
         geometry: feature.geometry,
       })),

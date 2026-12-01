@@ -1,5 +1,6 @@
 import * as C from 'cesium'
 import { getViewer } from './viewer'
+import { useSettingsStore } from '../store/settingsStore'
 
 /**
  * "You are here" marker. The geolocation fix arrives asynchronously via
@@ -20,6 +21,7 @@ function render() {
   if (!viewer || viewer.isDestroyed() || !coords) return
   if (!dataSource) {
     dataSource = new C.CustomDataSource('user-location')
+    dataSource.show = useSettingsStore.getState().showMyLocation
     viewer.dataSources.add(dataSource)
   }
   if (!entity) {
@@ -61,7 +63,17 @@ function render() {
 
 export function attachUserLocation(): () => void {
   render()
+  const unSettings = useSettingsStore.subscribe((state, previous) => {
+    if (
+      state.showMyLocation !== previous.showMyLocation &&
+      dataSource
+    ) {
+      dataSource.show = state.showMyLocation
+      getViewer()?.scene.requestRender()
+    }
+  })
   return () => {
+    unSettings()
     const viewer = getViewer()
     if (dataSource && viewer && !viewer.isDestroyed())
       viewer.dataSources.remove(dataSource, true)

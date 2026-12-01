@@ -35,6 +35,16 @@ export function SettingsPanel() {
           onClick={settings.toggleMapLayers}
         />
       </div>
+      <div className="settings-row">
+        <label htmlFor="my-location">My location pin</label>
+        <button
+          id="my-location"
+          className={`toggle${settings.showMyLocation ? ' on' : ''}`}
+          aria-pressed={settings.showMyLocation}
+          onClick={settings.toggleMyLocation}
+        />
+      </div>
+      <p className="muted">The pin uses your device location once per page load. Turn it off to hide it — the map still recenters on startup.</p>
     </section>
   )
 }

@@ -4,11 +4,15 @@ interface Preferences {
   quality: QualityPreset
   showEntityLabels: boolean
   showMapLayers: boolean
+  showMyLocation: boolean
+  showCityTemperatures: boolean
 }
 interface SettingsState extends Preferences {
   setQuality: (quality: QualityPreset) => void
   toggleEntityLabels: () => void
   toggleMapLayers: () => void
+  toggleMyLocation: () => void
+  toggleCityTemperatures: () => void
 }
 const STORAGE_KEY = 'globalwatch.settings'
 function loadSettings(): Preferences {
@@ -24,19 +28,43 @@ function loadSettings(): Preferences {
           : true,
       showMapLayers:
         typeof raw?.showMapLayers === 'boolean' ? raw.showMapLayers : true,
+      showMyLocation:
+        typeof raw?.showMyLocation === 'boolean' ? raw.showMyLocation : true,
+      showCityTemperatures:
+        typeof raw?.showCityTemperatures === 'boolean'
+          ? raw.showCityTemperatures
+          : true,
     }
   } catch {
-    return { quality: 'medium', showEntityLabels: true, showMapLayers: true }
+    return {
+      quality: 'medium',
+      showEntityLabels: true,
+      showMapLayers: true,
+      showMyLocation: true,
+      showCityTemperatures: true,
+    }
   }
 }
 export const useSettingsStore = create<SettingsState>((set, get) => {
   const update = (partial: Partial<Preferences>) => {
     set(partial)
-    const { quality, showEntityLabels, showMapLayers } = get()
+    const {
+      quality,
+      showEntityLabels,
+      showMapLayers,
+      showMyLocation,
+      showCityTemperatures,
+    } = get()
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ quality, showEntityLabels, showMapLayers }),
+        JSON.stringify({
+          quality,
+          showEntityLabels,
+          showMapLayers,
+          showMyLocation,
+          showCityTemperatures,
+        }),
       )
     } catch {
       /* Preferences remain usable in memory. */
@@ -48,5 +76,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => {
     toggleEntityLabels: () =>
       update({ showEntityLabels: !get().showEntityLabels }),
     toggleMapLayers: () => update({ showMapLayers: !get().showMapLayers }),
+    toggleMyLocation: () =>
+      update({ showMyLocation: !get().showMyLocation }),
+    toggleCityTemperatures: () =>
+      update({ showCityTemperatures: !get().showCityTemperatures }),
   }
 })

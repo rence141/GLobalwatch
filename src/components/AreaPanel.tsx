@@ -56,7 +56,7 @@ export function AreaPanel() {
               : 'Global'}
         </span>
       </div>
-      <label htmlFor="country-focus">Country EEZ / global overview</label>
+      <label htmlFor="country-focus">Focus area</label>
       <select
         id="country-focus"
         className="full-width"
@@ -124,8 +124,7 @@ export function AreaPanel() {
         />
       </div>
       <p className="map-note">
-        The boundary includes EEZ reference waters where available; it is a
-        report filter, not a legal maritime boundary.
+        EEZ extents are Marine Regions reference, not legal boundaries.
       </p>
       {dashboard.selecting && (
         <p role="status" className="selection-prompt">
@@ -140,12 +139,6 @@ export function AreaPanel() {
           {dashboard.selectionError}
         </p>
       )}
-      <p className="map-note">
-        Country frames use Marine Regions EEZ reference boundaries where
-        available; landlocked states use their land extent. Country EEZ
-        polygons and custom bounds filter reports and are not legal maritime
-        boundaries.
-      </p>
       <CustomAreaForm
         key={area.name + JSON.stringify(area.bounds)}
         area={area}

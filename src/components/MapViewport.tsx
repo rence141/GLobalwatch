@@ -16,14 +16,18 @@ import { boundsFromCorners } from '../data/area'
 import { attachNaturalHazards } from '../cesium/naturalHazards'
 import { attachNaturalEvents } from '../cesium/naturalEvents'
 import { attachFlights } from '../cesium/flights'
-import { attachWeather } from '../cesium/weather'
+import { attachWeather, viirsObservationGap } from '../cesium/weather'
+import { useWeatherStore } from '../store/weatherStore'
+import { attachInspectionMarker } from '../cesium/inspectionMarker'
+import { useInspectionStore } from '../store/inspectionStore'
 import { attachVessels } from '../cesium/vessels'
 import { attachGfm } from '../cesium/gfm'
 import { attachGlobeWeather } from '../cesium/globeWeather'
 import { attachUserLocation } from '../cesium/userLocation'
+import { attachProvinces } from '../cesium/provinces'
+import { attachCityTemperatures } from '../cesium/cityTemperatures'
 import { zoomTierFromAltitude } from '../data/calamity'
 import { useForecastStore } from '../store/forecastStore'
-import { useStreetViewStore } from '../store/streetViewStore'
 
 function applyMode(mode: '2d' | '3d') {
   const viewer = getViewer()
@@ -42,6 +46,11 @@ export function MapViewport() {
   const [coordinates, setCoordinates] = useState(
     'Move over the map for coordinates',
   )
+  const [hoverPlace, setHoverPlace] = useState<{
+    x: number
+    y: number
+    text: string
+  } | null>(null)
   useEffect(() => {
     let detachLayers = () => {}
     let detachNavigation = () => {}
@@ -54,6 +63,9 @@ export function MapViewport() {
     let detachGfm = () => {}
     let detachGlobeWeather = () => {}
     let detachUserLocation = () => {}
+    let detachProvinces = () => {}
+    let detachCityTemperatures = () => {}
+    let detachInspectionMarker = () => {}
     let removeMoveEnd = () => {}
     let removeFirstFrame = () => {}
     let removePerformanceListeners = () => {}
@@ -74,6 +86,9 @@ export function MapViewport() {
       detachGfm()
       detachGlobeWeather()
       detachUserLocation()
+      detachProvinces()
+      detachCityTemperatures()
+      detachInspectionMarker()
       detachLayers()
       if (started) {
         destroyViewer()
@@ -115,6 +130,9 @@ export function MapViewport() {
         detachGfm = attachGfm(viewer)
         detachGlobeWeather = attachGlobeWeather(viewer)
         detachUserLocation = attachUserLocation()
+        detachProvinces = attachProvinces(viewer)
+        detachCityTemperatures = attachCityTemperatures(viewer)
+        detachInspectionMarker = attachInspectionMarker()
         removeMoveEnd = viewer.camera.moveEnd.addEventListener(() => {
           const carto = viewer.camera.positionCartographic
           const altitude = carto ? Math.max(0, carto.height) : 0
@@ -150,21 +168,11 @@ export function MapViewport() {
         })
         handler = new C.ScreenSpaceEventHandler(viewer.scene.canvas)
         handler.setInputAction((event: { position: C.Cartesian2 }) => {
-          if (useStreetViewStore.getState().picking) {
-            const ray = viewer.camera.getPickRay(event.position)
-            const position = ray ? viewer.scene.globe.pick(ray, viewer.scene) : undefined
-            if (position) {
-              const point = C.Cartographic.fromCartesian(position)
-              useStreetViewStore.setState({ picking: false, point: {
-                latitude: C.Math.toDegrees(point.latitude),
-                longitude: C.Math.toDegrees(point.longitude),
-              } })
-            }
-            return
-          }
           const state = useDashboardStore.getState()
           if (!state.selecting) {
             const picked = viewer.scene.pick(event.position)
+            // Feature picks keep their event popup; drop any stale inspection.
+            if (picked?.id) useInspectionStore.getState().clear()
             const id = picked?.id?.properties?.earthquakeId?.getValue()
             const hazardId = picked?.id?.properties?.hazardId?.getValue()
             const naturalId =
@@ -196,7 +204,35 @@ export function MapViewport() {
                   .getState()
                   .loadPlace(place.latitude, place.longitude)
               } else state.clearEventSelection()
-            } else state.clearEventSelection()
+            } else {
+              state.clearEventSelection()
+              // Bare-globe click: resolve the coordinate and inspect it.
+              const ray = viewer.camera.getPickRay(event.position)
+              const hit = ray
+                ? viewer.scene.globe.pick(ray, viewer.scene)
+                : undefined
+              const carto = hit
+                ? C.Cartographic.fromCartesian(hit)
+                : undefined
+              if (carto)
+                useInspectionStore.getState().select({
+                  longitude: C.Math.toDegrees(carto.longitude),
+                  latitude: C.Math.toDegrees(carto.latitude),
+                })
+              // Surface coverage gaps honestly instead of implying clear skies.
+              const weather = useWeatherStore.getState()
+              const viirsActive =
+                weather.layers.clouds ||
+                weather.layers.thermal ||
+                useMapStore.getState().imagery === 'clouds' ||
+                useMapStore.getState().imagery === 'thermal'
+              if (carto && viirsActive && viirsObservationGap(carto))
+                setHoverPlace({
+                  x: event.position.x,
+                  y: event.position.y,
+                  text: 'No current satellite observation available',
+                })
+            }
             return
           }
           const ray = viewer.camera.getPickRay(event.position)
@@ -241,11 +277,21 @@ export function MapViewport() {
             : undefined
           if (!position) {
             setCoordinates('Outside globe')
+            setHoverPlace(null)
             return
           }
           const point = C.Cartographic.fromCartesian(position)
           setCoordinates(
             `${C.Math.toDegrees(point.latitude).toFixed(4)}°, ${C.Math.toDegrees(point.longitude).toFixed(4)}° · ${Math.round(point.height)} m`,
+          )
+          // Cities have no permanent labels — show the name on hover instead.
+          const picked = viewer.scene.pick(event.endPosition)
+          const kind = picked?.id?.properties?.placeKind?.getValue()
+          const name = picked?.id?.properties?.placeName?.getValue()
+          setHoverPlace(
+            kind === 'city' && typeof name === 'string' && name
+              ? { x: event.endPosition.x, y: event.endPosition.y, text: name }
+              : null,
           )
         }, C.ScreenSpaceEventType.MOUSE_MOVE)
       } catch {
@@ -277,6 +323,14 @@ export function MapViewport() {
     <div className="viewport">
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
       <output className="map-coordinates">{coordinates}</output>
+      {hoverPlace && (
+        <div
+          className="map-tooltip"
+          style={{ left: hoverPlace.x, top: hoverPlace.y }}
+        >
+          {hoverPlace.text}
+        </div>
+      )}
     </div>
   )
 }

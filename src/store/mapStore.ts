@@ -9,7 +9,8 @@ export const overlayNames = {
   eez: 'International EEZ reference',
   airports: 'Airports',
   ports: 'Seaports',
-  cities: 'Major cities',
+  cities: 'Cities',
+  provinces: 'Province boundaries + temperature',
 } as const
 export type Overlay = keyof typeof overlayNames
 export type LayerStatus = 'idle' | 'loading' | 'ready' | 'error'
@@ -36,6 +37,7 @@ const defaults = {
     airports: false,
     ports: false,
     cities: true,
+    provinces: false,
   },
 }
 function load(): Partial<

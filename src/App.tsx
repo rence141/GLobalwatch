@@ -8,17 +8,16 @@ import { SourceSummary } from './components/SourceSummary'
 import { EarthquakePanel } from './components/EarthquakePanel'
 import { MonitoringPanels } from './components/MonitoringPanels'
 import { Toolbar } from './components/Toolbar'
-import { WorkspaceBanner } from './components/WorkspaceBanner'
 import { LocationStartup } from './components/LocationStartup'
 import { useDashboardStore, type WorkspaceTab } from './store/dashboardStore'
 import { MonitoringLifecycle } from './components/MonitoringLifecycle'
 import { MapHazardControls } from './components/MapHazardControls'
 import { MapEventPopup } from './components/MapEventPopup'
+import { InspectionCard } from './components/InspectionCard'
 import { LoadingScreen } from './components/LoadingScreen'
 import { GlobeWeatherLegend } from './components/GlobeWeatherControls'
 import { WindyViewport } from './components/WindyViewport'
 import { useMapViewStore } from './store/mapViewStore'
-import { StreetViewControl } from './components/StreetViewControl'
 
 const MapViewport = lazy(async () => {
   await new Promise<void>((resolve) =>
@@ -95,7 +94,6 @@ export default function App() {
   }, [])
   return (
     <>
-      <WorkspaceBanner />
       <RuntimeNotice />
       <MonitoringLifecycle />
       <LocationStartup />
@@ -148,7 +146,7 @@ export default function App() {
               </div>
             </aside>
           ))}
-          {view === 'globe' && <><MapEventPopup /><GlobeWeatherLegend /><StreetViewControl /></>}
+          {view === 'globe' && <><MapEventPopup /><InspectionCard /><GlobeWeatherLegend /></>}
         </section>
       </main>
     </>

@@ -3,17 +3,13 @@ import { create } from 'zustand'
 export const weatherLayers = [
   'clouds',
   'thermal',
-  'himawari',
   'precipitation',
-  'airmass',
 ] as const
 export type WeatherLayer = (typeof weatherLayers)[number]
 export const weatherLayerNames: Record<WeatherLayer, string> = {
   clouds: 'Satellite clouds · VIIRS true color',
   thermal: 'Thermal · VIIRS Band I5',
-  himawari: 'Global infrared · EUMETSAT mosaic (3-hourly)',
   precipitation: 'Precipitation · NASA IMERG',
-  airmass: 'Air mass · EUMETSAT mosaic (3-hourly)',
 }
 
 interface WeatherState {
@@ -29,9 +25,7 @@ function load(): Record<WeatherLayer, boolean> {
     // Stacking both on startup hides the selected basemap and its polar caps.
     clouds: false,
     thermal: false,
-    himawari: false,
     precipitation: false,
-    airmass: false,
   }
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}')

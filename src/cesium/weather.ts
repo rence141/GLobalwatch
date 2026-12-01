@@ -19,7 +19,6 @@ import { useMapStore } from '../store/mapStore'
 
 interface WeatherSource {
   provider: keyof typeof providers
-  wmsLayer?: string
 }
 
 interface WeatherSpec {
@@ -45,13 +44,6 @@ const SPECS: Record<WeatherLayer, WeatherSpec> = {
     lagMs: 24 * 60 * 60_000,
     maximumLevel: 9,
   },
-  himawari: {
-    sources: [{ provider: 'globalInfrared', wmsLayer: 'mumi:worldcloudmap_ir108' }],
-    alpha: 0.55,
-    refreshMs: 10 * 60_000,
-    lagMs: 75 * 60_000,
-    maximumLevel: 6,
-  },
   precipitation: {
     sources: [{ provider: 'imerg' }],
     alpha: 0.7,
@@ -59,22 +51,80 @@ const SPECS: Record<WeatherLayer, WeatherSpec> = {
     lagMs: 36 * 60 * 60_000,
     maximumLevel: 6,
   },
-  airmass: {
-    sources: [{ provider: 'globalAirmass', wmsLayer: 'mumi:wideareacoverage_rgb_airmass' }],
-    alpha: 0.55,
-    refreshMs: 10 * 60_000,
-    lagMs: 75 * 60_000,
-    maximumLevel: 6,
-  },
+}
+
+function bucketTime(id: WeatherLayer, now: number): number {
+  const spec = SPECS[id]
+  return Math.floor((now - spec.lagMs) / spec.refreshMs) * spec.refreshMs
 }
 
 function tileUrl(id: WeatherLayer, sourceIndex: number, now: number): string {
   const spec = SPECS[id]
   const provider = providers[spec.sources[sourceIndex].provider]
+  const time =
+    new Date(bucketTime(id, now)).toISOString().slice(0, 19) + 'Z'
+  return provider.url.replace('{time}', time)
+}
+
+function solarDeclinationDeg(bucket: number): number {
+  const date = new Date(bucket)
+  const dayOfYear = Math.floor(
+    (bucket - Date.UTC(date.getUTCFullYear(), 0, 0)) / 86_400_000,
+  )
+  return 23.44 * Math.sin(((2 * Math.PI) / 365) * (dayOfYear - 81))
+}
+
+/** Observation date of the current VIIRS daily composite bucket. */
+export function viirsCompositeDate(now = Date.now()): Date {
+  return new Date(bucketTime('clouds', now))
+}
+
+const POLAR_MARGIN_DEG = 2
+
+/**
+ * GIBS daily true-color fills the polar-night cap with opaque JPEG pixels
+ * instead of omitting tiles — there is no alpha channel, and JPEG ringing
+ * leaves a noisy band at the coverage edge. Polar night is bounded by a
+ * circle of latitude set by the Sun's declination, so clip the layer
+ * rectangle just equatorward of that boundary: deterministic, keeps real
+ * twilight imagery, and lets the basemap show where no observation exists.
+ */
+function polarNightRectangle(now: number): C.Rectangle | undefined {
+  const spec = SPECS.clouds
   const bucket =
     Math.floor((now - spec.lagMs) / spec.refreshMs) * spec.refreshMs
-  const time = new Date(bucket).toISOString().slice(0, 19) + 'Z'
-  return provider.url.replace('{time}', time)
+  const declinationDeg = solarDeclinationDeg(bucket)
+  const boundary = 90 - Math.abs(declinationDeg)
+  if (boundary > 87) return undefined
+  // Degrees equatorward of the terminator, absorbs edge noise.
+  return declinationDeg < 0
+    ? C.Rectangle.fromDegrees(-180, -90, 180, boundary - POLAR_MARGIN_DEG)
+    : C.Rectangle.fromDegrees(
+        -180,
+        -boundary + POLAR_MARGIN_DEG,
+        180,
+        90,
+      )
+}
+
+/**
+ * True when the cartographic position sits in the polar-night cap where the
+ * VIIRS daily composite has no observation — the same region clipped by
+ * polarNightRectangle.
+ */
+export function viirsObservationGap(
+  cartographic: C.Cartographic,
+  now = Date.now(),
+): boolean {
+  const spec = SPECS.clouds
+  const bucket =
+    Math.floor((now - spec.lagMs) / spec.refreshMs) * spec.refreshMs
+  const declinationDeg = solarDeclinationDeg(bucket)
+  const boundary = 90 - Math.abs(declinationDeg)
+  if (boundary > 87) return false
+  const latitude = C.Math.toDegrees(cartographic.latitude)
+  const limit = boundary - POLAR_MARGIN_DEG
+  return declinationDeg < 0 ? latitude > limit : latitude < -limit
 }
 
 interface LayerEntry {
@@ -84,32 +134,7 @@ interface LayerEntry {
 
 export function attachWeather(viewer: C.Viewer): () => void {
   const layers = new Map<WeatherLayer, LayerEntry[]>()
-  const mosaicTimes = new Map<string, string>()
-  let metadataPending = false
-  let metadataCheckedAt = 0
   let disposed = false
-
-  function refreshMosaicTimes() {
-    if (metadataPending || Date.now() - metadataCheckedAt < 10 * 60_000) return
-    metadataPending = true
-    metadataCheckedAt = Date.now()
-    void fetch(`${providers.globalInfrared.url}?service=WMS&request=GetCapabilities`, {
-      signal: AbortSignal.timeout(15_000),
-    }).then(async (response) => {
-      if (!response.ok) throw new Error('Mosaic metadata unavailable')
-      const xml = new DOMParser().parseFromString(await response.text(), 'application/xml')
-      if (disposed || viewer.isDestroyed()) return
-      for (const layer of Array.from(xml.getElementsByTagName('Layer'))) {
-        const children = Array.from(layer.children)
-        const name = children.find((child) => child.localName === 'Name')?.textContent
-        const time = children.find((child) => child.localName === 'Dimension' && child.getAttribute('name') === 'time')?.getAttribute('default')
-        if (name && time && Number.isFinite(Date.parse(time))) mosaicTimes.set(name, time)
-      }
-      sync()
-    }).catch(() => {
-      // Keep the previous observed snapshot or the basemap; never invent coverage.
-    }).finally(() => { metadataPending = false })
-  }
 
   function ensureLayers(id: WeatherLayer, now: number): LayerEntry[] {
     const spec = SPECS[id]
@@ -121,35 +146,26 @@ export function attachWeather(viewer: C.Viewer): () => void {
     }
     for (let i = 0; i < spec.sources.length; i++) {
       const source = spec.sources[i]
-      const snapshot = source.wmsLayer ? mosaicTimes.get(source.wmsLayer) : undefined
-      if (source.wmsLayer && !snapshot) continue
-      const url = source.wmsLayer
-        ? `${providers[source.provider].url}#${source.wmsLayer}/${snapshot}`
-        : tileUrl(id, i, now)
+      const url = tileUrl(id, i, now)
       const existing = entries[i]
       if (existing && existing.url === url) continue
       if (existing) viewer.imageryLayers.remove(existing.layer, true)
       const provider = providers[source.provider]
-      const imagery = source.wmsLayer
-        ? new C.WebMapServiceImageryProvider({
-            url: provider.url,
-            layers: source.wmsLayer,
-            parameters: { format: 'image/png', transparent: true, time: snapshot },
-            tilingScheme: new C.GeographicTilingScheme(),
-            credit: `${provider.attribution} — snapshot ${snapshot}`,
-            maximumLevel: spec.maximumLevel,
-            enablePickFeatures: false,
-          })
-        : new C.UrlTemplateImageryProvider({
+      const imagery = new C.UrlTemplateImageryProvider({
         url,
-        credit: provider.attribution,
+        credit: `${provider.attribution} — composite ${new Date(
+          bucketTime(id, now),
+        )
+          .toISOString()
+          .slice(0, 10)}`,
         maximumLevel: spec.maximumLevel,
       })
-      const layer = viewer.imageryLayers.addImageryProvider(imagery)
+      const polarClip = id === 'clouds' ? polarNightRectangle(now) : undefined
+      const layer = new C.ImageryLayer(imagery, { rectangle: polarClip })
+      viewer.imageryLayers.add(layer)
       layer.alpha = spec.alpha
       if (id === 'clouds') {
-        // GIBS true-color JPEGs encode missing/night observations as black,
-        // rather than alpha. Do not paint those gaps over the basemap.
+        // Safety net for any residual pure-black no-data pixels.
         layer.colorToAlpha = C.Color.BLACK
         layer.colorToAlphaThreshold = 0.01
       }
@@ -172,7 +188,6 @@ export function attachWeather(viewer: C.Viewer): () => void {
         if (entries) for (const entry of entries) entry.layer.show = false
         continue
       }
-      if (SPECS[id].sources.some((source) => source.wmsLayer)) refreshMosaicTimes()
       for (const entry of ensureLayers(id, now)) {
         entry.layer.show = true
         // Keep roads/coasts readable when inspecting countries and cities.

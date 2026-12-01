@@ -9,10 +9,10 @@ import { useDashboardStore } from '../store/dashboardStore'
 import { useHazardStore } from '../store/hazardStore'
 import { useGfmStore } from '../store/gfmStore'
 import { useEonetStore } from '../store/eonetStore'
+import { useSettingsStore } from '../store/settingsStore'
 import { useMemo } from 'react'
 import { useMapViewStore, windyLayers, type WindyLayer } from '../store/mapViewStore'
 import { basemapThumb } from '../data/basemapThumbs'
-import { useStreetViewStore } from '../store/streetViewStore'
 import { navigateTo } from '../cesium/navigation'
 import {
   hazardTypes,
@@ -37,9 +37,7 @@ const BASEMAP_SWATCH: Record<string, string> = {
   gfm: '#1d4ed8',
   clouds: '#64748b',
   thermal: '#b91c1c',
-  himawari: '#0ea5e9',
   precipitation: '#2563eb',
-  airmass: '#a855f7',
 }
 
 const BASEMAP_LABELS: Record<string, string> = {
@@ -83,7 +81,7 @@ const LAYER_LEGEND: { swatch: string; name: string; content: string }[] = [
   {
     swatch: '#64748b',
     name: 'Satellite clouds · VIIRS',
-    content: 'True-color satellite photo — clouds, storms, snow, smoke visible as seen from orbit.',
+    content: 'True-color satellite photo — clouds, storms, snow, smoke visible as seen from orbit. Polar-night and swath gaps show the basemap underneath; missing data is never treated as clear skies.',
   },
   {
     swatch: '#b91c1c',
@@ -91,20 +89,9 @@ const LAYER_LEGEND: { swatch: string; name: string; content: string }[] = [
     content: 'Surface brightness temperature — warm colors = hot land/cloud tops, cool colors = cold surfaces.',
   },
   {
-    swatch: '#0ea5e9',
-    name: 'Geostationary IR · Himawari + GOES',
-    content: 'Cloud-top infrared — bright/white = cold high clouds and storm tops; dark = warm clear air.',
-  },
-  {
     swatch: '#2563eb',
     name: 'Precipitation · NASA IMERG',
     content: 'Estimated rain/snow rate — blue intensity = heavier precipitation over the past period.',
-  },
-  {
-    swatch: '#a855f7',
-    name: 'Air mass / aerosols',
-    content:
-      'RGB air-mass composite — magenta/pink = dust, smoke and volcanic ash; green = stable moist air; blue = dry descending air.',
   },
   {
     swatch: '#1d4ed8',
@@ -137,6 +124,18 @@ const LAYER_LEGEND: { swatch: string; name: string; content: string }[] = [
     name: 'Earthquake reports · USGS',
     content: 'Red markers sized by magnitude + ellipse = estimated felt/shaking area around each epicenter.',
   },
+  {
+    swatch: '#7dd3fc',
+    name: 'Province boundaries + temperature',
+    content:
+      'Philippines only, at provincial zoom or closer — outlines are PSA/NAMRIA boundaries; °C labels are Open-Meteo model temperatures, not official observations.',
+  },
+  {
+    swatch: '#e2e8f0',
+    name: 'City temperatures',
+    content:
+      '°C beside major cities on the 3D globe — Open-Meteo current model temperature, not an official observation. Labels thin out as you zoom out so the map stays readable.',
+  },
 ]
 
 function Category({ title, children }: { title: string; children: React.ReactNode }) {
@@ -156,6 +155,7 @@ export function MapPanel() {
   const hazards = useHazardStore()
   const gfm = useGfmStore()
   const eonet = useEonetStore()
+  const settings = useSettingsStore()
 
   const basemapOptions = [
     'street',
@@ -188,7 +188,7 @@ export function MapPanel() {
   }
 
   const boundaryIds = (
-    ['borders', 'territories', 'eez'] as Overlay[]
+    ['borders', 'territories', 'eez', 'provinces'] as Overlay[]
   ).filter((id) => id in overlayNames)
   const infraIds = (['airports', 'ports', 'cities'] as Overlay[]).filter(
     (id) => id in overlayNames,
@@ -206,11 +206,6 @@ export function MapPanel() {
   return (
     <section className="panel-section" aria-label="Map layers">
       <div className="panel-title">Map layers</div>
-      <button className="street-view-launch" onClick={() => {
-        useStreetViewStore.setState({ picking: true, point: null })
-        dashboard.cancelSelection()
-        dashboard.setPanel(null)
-      }}>Street View · choose a location</button>
       <Category title="Basemap">
         <div className="basemap-grid" role="radiogroup" aria-label="Base map">
           {basemapOptions.map((id) => {
@@ -337,6 +332,12 @@ export function MapPanel() {
             status={map.status[id]}
           />
         ))}
+        <Toggle
+          id="city-temperatures"
+          label="City temperatures (°C)"
+          pressed={settings.showCityTemperatures}
+          onClick={settings.toggleCityTemperatures}
+        />
       </Category>
 
       {map.imagery === 'satellite' && <Status value={map.status.satellite} />}

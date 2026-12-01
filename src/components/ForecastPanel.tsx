@@ -109,8 +109,7 @@ export function ForecastPanel() {
         <p className="map-note">Retrieving model forecast for the map view…</p>
       )}
       <p className="map-note">
-        Open-Meteo model output for the current map center. Not an official
-        PAGASA forecast, warning, or rainfall advisory.
+        Open-Meteo model output — not an official PAGASA forecast.
       </p>
       <nav className="official-links" aria-label="Official Philippine advisory sources">
         <a

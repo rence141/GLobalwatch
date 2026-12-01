@@ -23,28 +23,6 @@ const naturalEarth = {
 }
 
 export const providers = {
-  globalInfrared: {
-    name: 'Geostationary Ring infrared mosaic',
-    organization: 'EUMETSAT and contributing satellite agencies',
-    kind: 'observation',
-    url: 'https://view.eumetsat.int/geoserver/wms',
-    attribution: 'EUMETSAT EUMETView / geostationary satellite contributors',
-    sourceUrl: 'https://view.eumetsat.int/productviewer/productDetails/mumi:worldcloudmap_ir108',
-    license: 'EUMETSAT product terms apply; attribution retained',
-    observationTime: null,
-    limitation: 'Three-hourly combined satellite infrared imagery, not live video. Polar coverage and source availability remain limited.',
-  },
-  globalAirmass: {
-    name: 'Geostationary Ring air mass mosaic',
-    organization: 'EUMETSAT and contributing satellite agencies',
-    kind: 'observation',
-    url: 'https://view.eumetsat.int/geoserver/wms',
-    attribution: 'EUMETSAT EUMETView / geostationary satellite contributors',
-    sourceUrl: 'https://view.eumetsat.int/productviewer/productDetails/mumi:wideareacoverage_rgb_airmass',
-    license: 'EUMETSAT product terms apply; attribution retained',
-    observationTime: null,
-    limitation: 'Three-hourly combined satellite RGB imagery, not measured wind or continuous live coverage. Polar coverage is limited.',
-  },
   gdacsFL: {
     name: 'GDACS flood report locations',
     organization: 'GDACS',
@@ -289,17 +267,16 @@ export const providers = {
       'Reference basemap. Labels are third-party and have not been validated against Philippine naming standards.',
   },
   satellite: {
-    name: 'Satellite basemap',
-    organization: 'Esri',
+    name: 'Satellite basemap · Sentinel-2 cloudless',
+    organization: 'EOX / ESA Copernicus Sentinel-2',
     kind: 'basemap',
-    url: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer',
-    attribution: 'Esri and imagery contributors (see map credits)',
-    sourceUrl:
-      'https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9',
-    license: 'Provider terms apply; production access review pending',
+    url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg',
+    attribution: 'Sentinel-2 cloudless 2024 by EOX (modified Copernicus Sentinel data)',
+    sourceUrl: 'https://s2maps.eu/',
+    license: 'EOX terms; attribution retained',
     observationTime: null,
     limitation:
-      'Composite basemap, not live satellite observations. Acquisition times vary and are not provided here.',
+      'Annual cloudless composite mosaic (2024), not current imagery. Per-pixel acquisition dates vary and are not exposed.',
   },
   terrain: {
     name: 'Terrain / elevation',
@@ -344,13 +321,27 @@ export const providers = {
   },
   cities: {
     ...naturalEarth,
-    name: 'Major cities',
+    name: 'Cities',
     url: 'data/render/cities.geojson',
+  },
+  provinces: {
+    name: 'Philippine provinces',
+    organization: 'PSA PSGC / NAMRIA via barangay-boundaries-repository',
+    kind: 'reference',
+    url: 'data/provinces.geojson',
+    attribution: 'PSGC © Philippine Statistics Authority · Boundaries © NAMRIA',
+    sourceUrl:
+      'https://github.com/bendlikeabamboo/barangay-boundaries-repository',
+    license:
+      'MIT code; PSGC and NAMRIA attribution retained. Snapshot 2023-10-24.',
+    observationTime: null,
+    limitation:
+      'Generalized provincial boundaries for orientation only; not validated for legal, cadastral or emergency-use decisions.',
   },
 } satisfies Record<string, DataProvider>
 
 export type ProviderId = keyof typeof providers
 export type GeographyId = Extract<
   ProviderId,
-  'countries' | 'airports' | 'ports' | 'cities'
+  'countries' | 'airports' | 'ports' | 'cities' | 'provinces'
 >

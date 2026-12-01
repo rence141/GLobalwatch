@@ -1,5 +1,6 @@
 import * as C from 'cesium'
 import { useMapStore, type Overlay } from '../store/mapStore'
+import { weatherLayers } from '../store/weatherStore'
 import { useSettingsStore } from '../store/settingsStore'
 import { appConfig } from '../config/app'
 import { providers } from '../data/providers'
@@ -154,10 +155,15 @@ export function attachLayers(viewer: C.Viewer): () => void {
     // A tile failure is local to that tile. Keep cached/successful imagery
     // visible, with the bundled Earth underneath any missing tiles.
     viewer.imageryLayers.get(1).show = true
-    if (satellite)
-      satellite.show = map.imagery === 'satellite'
+    // Satellite observations and weather overlays always composite over a
+    // complete global satellite backdrop, so missing observation tiles fall
+    // through to imagery rather than the street map or a blank globe.
+    const satelliteBackdrop =
+      map.imagery === 'satellite' ||
+      (weatherLayers as readonly string[]).includes(map.imagery)
+    if (satellite) satellite.show = satelliteBackdrop
     if (
-      map.imagery === 'satellite' &&
+      satelliteBackdrop &&
       !satellite &&
       !pending.has('satellite') &&
       !failed.has('satellite')
@@ -165,7 +171,13 @@ export function attachLayers(viewer: C.Viewer): () => void {
       pending.add('satellite')
       status('satellite', 'loading')
       initialise(
-        C.ArcGisMapServerImageryProvider.fromUrl(providers.satellite.url),
+        Promise.resolve(
+          new C.UrlTemplateImageryProvider({
+            url: providers.satellite.url,
+            credit: providers.satellite.attribution,
+            maximumLevel: 15,
+          }),
+        ),
       )
         .then((provider) => {
           if (!alive()) return
@@ -248,6 +260,9 @@ export function attachLayers(viewer: C.Viewer): () => void {
         if (eez) eez.show = show
         continue
       }
+      // Provinces render through attachProvinces (outlines + temperature
+      // labels gated by zoom tier), not the generic point-feature path.
+      if (id === 'provinces') continue
       const source = sources.get(id)
       if (source) {
         source.show = show
@@ -348,6 +363,7 @@ export function attachLayers(viewer: C.Viewer): () => void {
                     ? '#22d3ee'
                     : '#e2e8f0',
               )
+              const isCity = id === 'cities'
               for (const feature of data.features) {
                 const [longitude, latitude] = feature.geometry.coordinates as [
                   number,
@@ -355,35 +371,43 @@ export function attachLayers(viewer: C.Viewer): () => void {
                 ]
                 const entity = ds.entities.add({
                   name: featureName(feature),
-                  properties: { placeName: featureName(feature) },
+                  properties: {
+                    placeName: featureName(feature),
+                    placeKind: isCity ? 'city' : id === 'airports' ? 'airport' : 'port',
+                  },
                   position: C.Cartesian3.fromDegrees(longitude, latitude),
                   point: {
-                    pixelSize: id === 'cities' ? 5 : 7,
+                    pixelSize: isCity ? 5 : 7,
                     color,
                     outlineColor: C.Color.BLACK,
                     outlineWidth: 1,
                     scaleByDistance: new C.NearFarScalar(1e5, 1.3, 1e7, 0.6),
                   },
-                  label: {
-                    text: featureName(feature),
-                    font: 'bold 13px sans-serif',
-                    fillColor: color,
-                    style: C.LabelStyle.FILL_AND_OUTLINE,
-                    outlineColor: C.Color.BLACK,
-                    outlineWidth: 3,
-                    disableDepthTestDistance: Number.POSITIVE_INFINITY,
-                    showBackground: true,
-                    backgroundColor: C.Color.fromCssColorString('#122033').withAlpha(0.75),
-                    backgroundPadding: new C.Cartesian2(4, 2),
-                    pixelOffset: new C.Cartesian2(10, -8),
-                    horizontalOrigin: C.HorizontalOrigin.LEFT,
-                    distanceDisplayCondition: new C.DistanceDisplayCondition(
-                      0,
-                      id === 'cities' ? 1.2e7 : 1.5e6,
-                    ),
-                  },
+                  // Cities show their name in a hover tooltip instead of a
+                  // permanent label — hundreds of always-on labels collide.
+                  label: isCity
+                    ? undefined
+                    : {
+                        text: featureName(feature),
+                        font: 'bold 13px sans-serif',
+                        fillColor: color,
+                        style: C.LabelStyle.FILL_AND_OUTLINE,
+                        outlineColor: C.Color.BLACK,
+                        outlineWidth: 3,
+                        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+                        showBackground: true,
+                        backgroundColor: C.Color.fromCssColorString('#122033').withAlpha(0.75),
+                        backgroundPadding: new C.Cartesian2(4, 2),
+                        pixelOffset: new C.Cartesian2(10, -8),
+                        horizontalOrigin: C.HorizontalOrigin.LEFT,
+                        distanceDisplayCondition: new C.DistanceDisplayCondition(
+                          0,
+                          1.5e6,
+                        ),
+                      },
                 })
-                placeLabels.push({ entity, source: ds, longitude, latitude, priority: 10, range: id === 'cities' ? 1.2e7 : 1.5e6 })
+                if (!isCity)
+                  placeLabels.push({ entity, source: ds, longitude, latitude, priority: 10, range: 1.5e6 })
               }
             }
             sources.set(id, ds)
