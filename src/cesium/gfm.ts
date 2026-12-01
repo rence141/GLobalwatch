@@ -8,7 +8,7 @@ import { useDashboardStore } from '../store/dashboardStore'
  * Modelled extent — never presented as surveyed flooding or a warning.
  */
 
-const ALPHA = 0.6
+const ALPHA = 0.85
 const REFRESH_MIN_INTERVAL_MS = 60_000
 
 function viewBounds(viewer: C.Viewer) {
@@ -68,7 +68,7 @@ export function attachGfm(viewer: C.Viewer): () => void {
                   scene.bounds.north,
                 )
               : undefined,
-          minimumLevel: 8,
+          minimumLevel: 0,
           maximumLevel: 13,
         })
         const layer = viewer.imageryLayers.addImageryProvider(provider)

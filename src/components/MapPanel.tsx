@@ -12,6 +12,8 @@ import { useEonetStore } from '../store/eonetStore'
 import { useMemo } from 'react'
 import { useMapViewStore, windyLayers, type WindyLayer } from '../store/mapViewStore'
 import { basemapThumb } from '../data/basemapThumbs'
+import { useStreetViewStore } from '../store/streetViewStore'
+import { navigateTo } from '../cesium/navigation'
 import {
   hazardTypes,
   hazardNames,
@@ -204,6 +206,11 @@ export function MapPanel() {
   return (
     <section className="panel-section" aria-label="Map layers">
       <div className="panel-title">Map layers</div>
+      <button className="street-view-launch" onClick={() => {
+        useStreetViewStore.setState({ picking: true, point: null })
+        dashboard.cancelSelection()
+        dashboard.setPanel(null)
+      }}>Street View · choose a location</button>
       <Category title="Basemap">
         <div className="basemap-grid" role="radiogroup" aria-label="Base map">
           {basemapOptions.map((id) => {
@@ -244,6 +251,18 @@ export function MapPanel() {
       </Category>
 
       <Category title="Disaster monitoring">
+        <div className="flood-risk-legend" aria-label="Flood report alert colors">
+          <strong>Flood report indicators</strong>
+          <span><i style={{ background: '#facc15' }} />Reported flood · GDACS green</span>
+          <span><i style={{ background: '#f97316' }} />GDACS orange alert</span>
+          <span><i style={{ background: '#ef4444' }} />GDACS red alert</span>
+          <span><i style={{ background: '#94a3b8' }} />Unknown alert level</span>
+          <small>Event-level alerts, not street depth. Blue imagery shows satellite flood extent where available.</small>
+        </div>
+        {gfm.enabled && <div className="flood-coverage-status" role="status">
+          {gfm.state === 'loading' ? 'Looking for flood imagery…' : gfm.state === 'error' ? 'Flood imagery unavailable. Missing coverage does not mean no flooding.' : gfm.scenes.length ? `${gfm.scenes.length} satellite scenes available` : 'No recent flood imagery found for this view. This does not mean no flooding.'}
+          {gfm.scenes[0] && <><small>Latest scene: {new Date(gfm.scenes[0].datetime).toLocaleString()}</small><button onClick={() => navigateTo({ type: 'bounds', ...gfm.scenes[0].bounds })}>Show latest satellite coverage</button></>}
+        </div>}
         <Toggle
           id="layer-earthquakes"
           label="Earthquake reports"

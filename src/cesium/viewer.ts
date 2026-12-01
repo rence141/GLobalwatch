@@ -4,9 +4,6 @@ import { providers } from '../data/providers'
 import type { QualityPreset } from '../store/settingsStore'
 
 let viewer: Cesium.Viewer | null = null
-let moving = false
-let currentQuality: QualityPreset = 'medium'
-let detachMotion = () => {}
 
 export function isMobileMap(): boolean {
   return window.matchMedia('(max-width: 900px), (pointer: coarse)').matches
@@ -54,6 +51,24 @@ export function createViewer(container: HTMLElement): Cesium.Viewer {
     contextOptions: { webgl: { antialias: !isMobileMap() } },
   })
 
+  const controls = viewer.scene.screenSpaceCameraController
+  // Cesium binds PINCH to both zoom and tilt by default. Reserve it for
+  // zoom so finger drift cannot tilt/twist the globe (or rotate the 2D map).
+  controls.zoomEventTypes = [
+    Cesium.CameraEventType.PINCH,
+    Cesium.CameraEventType.WHEEL,
+    Cesium.CameraEventType.RIGHT_DRAG,
+  ]
+  controls.rotateEventTypes = Cesium.CameraEventType.LEFT_DRAG
+  controls.translateEventTypes = Cesium.CameraEventType.LEFT_DRAG
+  controls.tiltEventTypes = [
+    Cesium.CameraEventType.MIDDLE_DRAG,
+    { eventType: Cesium.CameraEventType.LEFT_DRAG, modifier: Cesium.KeyboardEventModifier.CTRL },
+    { eventType: Cesium.CameraEventType.RIGHT_DRAG, modifier: Cesium.KeyboardEventModifier.CTRL },
+  ]
+  // A previous swipe must not keep spinning underneath a new pinch.
+  controls.inertiaSpin = 0
+
   // Keep a local Earth underneath remote tiles so a slow provider is not a blank map.
   viewer.imageryLayers.addImageryProvider(
     new Cesium.UrlTemplateImageryProvider({
@@ -67,15 +82,6 @@ export function createViewer(container: HTMLElement): Cesium.Viewer {
   // Many stacked imagery layers (basemap, weather, flood) exceed the default
   // 100-tile cache near the pole, causing constant evict/reload flicker.
   viewer.scene.globe.tileCacheSize = 400
-  const startMotion = viewer.camera.moveStart.addEventListener(() => {
-    moving = true
-    if (isMobileMap()) applyQuality(currentQuality)
-  })
-  const endMotion = viewer.camera.moveEnd.addEventListener(() => {
-    moving = false
-    if (isMobileMap()) applyQuality(currentQuality)
-  })
-  detachMotion = () => { startMotion(); endMotion() }
   viewer.camera.flyTo({
     destination: Cesium.Cartesian3.fromDegrees(0, 20, 25_000_000),
     duration: 0,
@@ -89,17 +95,18 @@ export function getViewer(): Cesium.Viewer | null {
 }
 
 export function applyQuality(quality: QualityPreset): void {
-  currentQuality = quality
   const v = getViewer()
   if (!v) return
   const mobile = isMobileMap()
-  // Bound GPU work on phones, including devices with a saved desktop preset.
+  // Keep the drawing buffer and tile detail stable throughout gestures.
+  // Resizing on moveStart/moveEnd causes visible flashes on mobile GPUs.
   v.targetFrameRate = mobile ? 30 : 60
   v.resolutionScale = mobile
-    ? moving ? 0.5 : quality === 'low' ? 0.5 : quality === 'medium' ? 0.625 : 0.75
+    ? quality === 'low' ? 0.625 : quality === 'medium' ? 0.75 : 0.875
     : QUALITY_RESOLUTION_SCALE[quality]
   v.scene.globe.maximumScreenSpaceError =
-    mobile ? moving ? 8 : 4 : quality === 'low' ? 4 : quality === 'medium' ? 2 : 1
+    mobile ? quality === 'low' ? 4 : 3
+      : quality === 'low' ? 4 : quality === 'medium' ? 2 : 1
   v.scene.msaaSamples = mobile ? 1 : 4
   v.scene.globe.showGroundAtmosphere = !mobile
   v.scene.postProcessStages.fxaa.enabled = !mobile
@@ -107,9 +114,6 @@ export function applyQuality(quality: QualityPreset): void {
 }
 
 export function destroyViewer(): void {
-  detachMotion()
-  detachMotion = () => {}
-  moving = false
   if (viewer && !viewer.isDestroyed()) {
     viewer.destroy()
     viewer = null

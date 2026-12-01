@@ -12,11 +12,11 @@ export function SettingsPanel() {
           onChange={(e) => settings.setQuality(e.target.value as QualityPreset)}
         >
           <option value="low">Low</option>
-          <option value="medium">Medium</option>
+          <option value="medium">Balanced</option>
           <option value="high">High</option>
         </select>
       </div>
-      <p className="muted">On phones, globe quality adjusts during movement and restores detail when you stop. This setting does not control Windy.</p>
+      <p className="muted">Balanced uses a steady, lightweight resolution. High makes the globe sharper. This setting does not control Windy.</p>
       <div className="settings-row">
         <label htmlFor="place-labels">Place labels</label>
         <button

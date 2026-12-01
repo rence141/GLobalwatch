@@ -8,6 +8,7 @@ import { useMapStore } from '../store/mapStore'
 import { useSettingsStore } from '../store/settingsStore'
 import { HAZARD_ICONS } from '../data/mapIcons'
 import { isFacingCamera } from './visibility'
+import { floodRisk } from '../data/floodRisk'
 
 // Vendored Map Icons Collection markers are 32×37 teardrops.
 const ICON_W = 22
@@ -60,6 +61,7 @@ export function attachNaturalHazards(viewer: C.Viewer): () => void {
           )
             continue
           const selected = dashboard.selectedHazardId === report.id
+          const risk = type === 'FL' ? floodRisk(report.impactClass) : null
           const reference = useMapStore.getState().terrain
             ? C.HeightReference.CLAMP_TO_GROUND
             : C.HeightReference.NONE
@@ -71,7 +73,14 @@ export function attachNaturalHazards(viewer: C.Viewer): () => void {
               report.longitude,
               report.latitude,
             ),
-            billboard: {
+            point: risk ? {
+              pixelSize: selected ? 24 : 18,
+              color: C.Color.fromCssColorString(risk.color),
+              outlineColor: C.Color.BLACK, outlineWidth: 3,
+              heightReference: reference,
+              disableDepthTestDistance: Number.POSITIVE_INFINITY,
+            } : undefined,
+            billboard: risk ? undefined : {
               image: HAZARD_ICONS[type],
               width: selected ? ICON_W_SELECTED : ICON_W,
               height: selected ? ICON_H_SELECTED : ICON_H,
@@ -80,7 +89,7 @@ export function attachNaturalHazards(viewer: C.Viewer): () => void {
               disableDepthTestDistance: 0,
             },
             label: {
-              text: report.title.slice(0, 70),
+              text: risk ? `${risk.label}\n${report.title.slice(0, 70)}` : report.title.slice(0, 70),
               show: selected && useSettingsStore.getState().showEntityLabels,
               font: '12px sans-serif',
               fillColor: C.Color.WHITE,

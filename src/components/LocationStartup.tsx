@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useDashboardStore } from '../store/dashboardStore'
 import { navigateTo } from '../cesium/navigation'
+import { setUserLocation } from '../cesium/userLocation'
 
 let locationRequest: Promise<GeolocationPosition> | undefined
 
@@ -20,6 +21,7 @@ export function LocationStartup() {
       // Don't replace an area the user chose while permission was pending.
       if (!active || state.area !== initialArea || state.selecting) return
       const { latitude, longitude } = coords
+      setUserLocation(latitude, longitude)
       const wrap = (n: number) => ((n + 540) % 360) - 180
       const span = Math.min(5, 0.15 / Math.max(0.03, Math.cos(latitude * Math.PI / 180)))
       const bounds = {

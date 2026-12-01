@@ -20,8 +20,10 @@ import { attachWeather } from '../cesium/weather'
 import { attachVessels } from '../cesium/vessels'
 import { attachGfm } from '../cesium/gfm'
 import { attachGlobeWeather } from '../cesium/globeWeather'
+import { attachUserLocation } from '../cesium/userLocation'
 import { zoomTierFromAltitude } from '../data/calamity'
 import { useForecastStore } from '../store/forecastStore'
+import { useStreetViewStore } from '../store/streetViewStore'
 
 function applyMode(mode: '2d' | '3d') {
   const viewer = getViewer()
@@ -51,6 +53,7 @@ export function MapViewport() {
     let detachVessels = () => {}
     let detachGfm = () => {}
     let detachGlobeWeather = () => {}
+    let detachUserLocation = () => {}
     let removeMoveEnd = () => {}
     let removeFirstFrame = () => {}
     let removePerformanceListeners = () => {}
@@ -70,6 +73,7 @@ export function MapViewport() {
       detachVessels()
       detachGfm()
       detachGlobeWeather()
+      detachUserLocation()
       detachLayers()
       if (started) {
         destroyViewer()
@@ -110,6 +114,7 @@ export function MapViewport() {
         detachVessels = attachVessels(viewer)
         detachGfm = attachGfm(viewer)
         detachGlobeWeather = attachGlobeWeather(viewer)
+        detachUserLocation = attachUserLocation()
         removeMoveEnd = viewer.camera.moveEnd.addEventListener(() => {
           const carto = viewer.camera.positionCartographic
           const altitude = carto ? Math.max(0, carto.height) : 0
@@ -145,6 +150,18 @@ export function MapViewport() {
         })
         handler = new C.ScreenSpaceEventHandler(viewer.scene.canvas)
         handler.setInputAction((event: { position: C.Cartesian2 }) => {
+          if (useStreetViewStore.getState().picking) {
+            const ray = viewer.camera.getPickRay(event.position)
+            const position = ray ? viewer.scene.globe.pick(ray, viewer.scene) : undefined
+            if (position) {
+              const point = C.Cartographic.fromCartesian(position)
+              useStreetViewStore.setState({ picking: false, point: {
+                latitude: C.Math.toDegrees(point.latitude),
+                longitude: C.Math.toDegrees(point.longitude),
+              } })
+            }
+            return
+          }
           const state = useDashboardStore.getState()
           if (!state.selecting) {
             const picked = viewer.scene.pick(event.position)

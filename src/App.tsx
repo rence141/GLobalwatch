@@ -18,6 +18,7 @@ import { LoadingScreen } from './components/LoadingScreen'
 import { GlobeWeatherLegend } from './components/GlobeWeatherControls'
 import { WindyViewport } from './components/WindyViewport'
 import { useMapViewStore } from './store/mapViewStore'
+import { StreetViewControl } from './components/StreetViewControl'
 
 const MapViewport = lazy(async () => {
   await new Promise<void>((resolve) =>
@@ -147,7 +148,7 @@ export default function App() {
               </div>
             </aside>
           ))}
-          {view === 'globe' && <><MapEventPopup /><GlobeWeatherLegend /></>}
+          {view === 'globe' && <><MapEventPopup /><GlobeWeatherLegend /><StreetViewControl /></>}
         </section>
       </main>
     </>
