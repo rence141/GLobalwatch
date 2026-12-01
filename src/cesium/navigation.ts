@@ -1,7 +1,8 @@
 /** Renderer-independent commands keep Cesium out of the controls' startup bundle. */
-export type MapDestination =
+export type MapDestination = (
   | { type: 'point'; longitude: number; latitude: number }
   | { type: 'bounds'; west: number; south: number; east: number; north: number }
+) & { duration?: number }
 
 let pending: MapDestination | null = null
 let handler: ((destination: MapDestination) => void) | null = null

@@ -3,6 +3,8 @@ import { isBounds, type Bounds, type GeoPoint } from '../data/area'
 import type { ZoomTier } from '../data/calamity'
 
 export interface FocusArea {
+  /** Camera framing bounds need not be drawn as a selected area. */
+  hideBoundary?: boolean
   name: string
   bounds: Bounds
   origin: 'global' | 'reference' | 'custom'

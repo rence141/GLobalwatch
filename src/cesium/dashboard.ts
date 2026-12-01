@@ -129,7 +129,7 @@ export function attachDashboard(viewer: C.Viewer): () => void {
     areas.entities.removeAll()
 
     const clampToGround = useMapStore.getState().terrain
-    const showOutline = state.showAreaOutline
+    const showOutline = state.showAreaOutline && !state.area.hideBoundary
     if (state.area.origin === 'reference') {
       const polygon = getCachedCountryPolygon(state.area.name)
       if (polygon) {

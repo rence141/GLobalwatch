@@ -31,11 +31,12 @@ function render() {
         coords.longitude,
         coords.latitude,
       ),
-      point: {
-        pixelSize: 14,
-        color: C.Color.fromCssColorString('#3b82f6'),
-        outlineColor: C.Color.WHITE,
-        outlineWidth: 3,
+      billboard: {
+        image: `${import.meta.env.BASE_URL}icons/user-location.svg`,
+        width: 32,
+        height: 44,
+        verticalOrigin: C.VerticalOrigin.BOTTOM,
+        horizontalOrigin: C.HorizontalOrigin.CENTER,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
       },
       label: {
@@ -45,11 +46,9 @@ function render() {
         style: C.LabelStyle.FILL_AND_OUTLINE,
         outlineColor: C.Color.fromCssColorString('#122033'),
         outlineWidth: 4,
-        pixelOffset: new C.Cartesian2(0, -22),
+        pixelOffset: new C.Cartesian2(0, -54),
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        showBackground: true,
-        backgroundColor: C.Color.fromCssColorString('#122033').withAlpha(0.75),
-        backgroundPadding: new C.Cartesian2(5, 3),
+        showBackground: false,
       },
     })
     viewer.scene.requestRender()

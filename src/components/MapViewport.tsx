@@ -71,7 +71,9 @@ export function MapViewport() {
     let removePerformanceListeners = () => {}
     let handler: C.ScreenSpaceEventHandler | undefined
     let started = false
+    let navigationTimer: ReturnType<typeof setTimeout> | undefined
     const cleanup = () => {
+      clearTimeout(navigationTimer)
       removeFirstFrame()
       removePerformanceListeners()
       removeMoveEnd()
@@ -119,6 +121,11 @@ export function MapViewport() {
         removeFirstFrame = viewer.scene.postRender.addEventListener(() => {
           performance.mark('globalwatch:map-first-frame')
           removeFirstFrame()
+          // Do not consume a queued geolocation flight during renderer setup:
+          // show the initial globe before starting the camera animation.
+          navigationTimer = setTimeout(() => {
+            detachNavigation = bindNavigation(handleNavigation)
+          }, 450)
         })
         detachLayers = attachLayers(viewer)
         detachDashboard = attachDashboard(viewer)
@@ -145,7 +152,7 @@ export function MapViewport() {
           useDashboardStore
             .getState()
             .setZoomTier(zoomTierFromAltitude(Math.max(0, carto.height)))
-        detachNavigation = bindNavigation((destination) => {
+        const handleNavigation = (destination: import('../cesium/navigation').MapDestination) => {
           if (destination.type === 'point')
             viewer.camera.flyTo({
               destination: C.Cartesian3.fromDegrees(
@@ -153,7 +160,8 @@ export function MapViewport() {
                 destination.latitude,
                 150_000,
               ),
-              duration: 1,
+              duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : destination.duration ?? 1,
+              easingFunction: C.EasingFunction.CUBIC_IN_OUT,
             })
           else
             viewer.camera.flyTo({
@@ -163,9 +171,10 @@ export function MapViewport() {
                 destination.east,
                 destination.north,
               ),
-              duration: 1,
+              duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : destination.duration ?? 1,
+              easingFunction: C.EasingFunction.CUBIC_IN_OUT,
             })
-        })
+        }
         handler = new C.ScreenSpaceEventHandler(viewer.scene.canvas)
         handler.setInputAction((event: { position: C.Cartesian2 }) => {
           const state = useDashboardStore.getState()

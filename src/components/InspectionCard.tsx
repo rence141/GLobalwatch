@@ -210,6 +210,7 @@ export function InspectionCard() {
         </button>
       </div>
 
+      <div className="inspect-body">
       <h2 className="inspect-place">
         {address.status === 'ready'
           ? address.data!.displayName
@@ -217,6 +218,7 @@ export function InspectionCard() {
             ? 'Locating…'
             : 'Location name unavailable'}
       </h2>
+      <a className="inspect-street-link" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${point.latitude},${point.longitude}`}>Street View ↗ <span>Historical imagery</span></a>
 
       <ModeFacts mode={mode} />
       {section(address)}
@@ -254,7 +256,7 @@ export function InspectionCard() {
               </dd>
             </div>
             {c.time && (
-              <div className="inspect-fact">
+              <div className="inspect-fact inspect-fact-wide">
                 <dt>Model time</dt>
                 <dd>
                   {c.time.replace('T', ' ').slice(0, 16)} ({c.timezone})
@@ -353,6 +355,7 @@ export function InspectionCard() {
           <li>Not a substitute for official disaster advisories.</li>
         </ul>
       </details>
+      </div>
     </section>
   )
 }

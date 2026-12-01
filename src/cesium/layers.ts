@@ -193,8 +193,16 @@ export function attachLayers(viewer: C.Viewer): () => void {
           sync()
         })
     }
+    // Some elevation services cover only Mercator latitudes. Their terrain
+    // mesh cannot close the poles, even when base imagery covers the Earth.
+    const coverage = terrain?.tilingScheme.rectangle
+    const view = viewer.camera.computeViewRectangle(C.Ellipsoid.WGS84)
+    const coversView = coverage && view &&
+      coverage.south <= view.south && coverage.north >= view.north &&
+      coverage.west <= view.west && coverage.east >= view.east &&
+      (view.west <= view.east || (coverage.west === -Math.PI && coverage.east === Math.PI))
     const nextTerrain =
-      map.terrain && terrain && !failed.has('terrain') ? terrain : flat
+      map.terrain && terrain && coversView && !failed.has('terrain') ? terrain : flat
     if (viewer.terrainProvider !== nextTerrain)
       viewer.terrainProvider = nextTerrain
     if (
@@ -439,7 +447,7 @@ export function attachLayers(viewer: C.Viewer): () => void {
     if (state.showEntityLabels !== previous.showEntityLabels ||
         state.showMapLayers !== previous.showMapLayers) sync()
   })
-  const unMove = viewer.camera.moveEnd.addEventListener(updatePlaceLabels)
+  const unMove = viewer.camera.moveEnd.addEventListener(sync)
   status('earth', 'loading')
   watchImages(viewer.imageryLayers.get(0).imageryProvider, 'earth')
   status('street', 'loading')

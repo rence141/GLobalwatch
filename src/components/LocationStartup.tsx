@@ -28,8 +28,8 @@ export function LocationStartup() {
         west: wrap(longitude - span), east: wrap(longitude + span),
         south: Math.max(-90, latitude - 0.15), north: Math.min(90, latitude + 0.15),
       }
-      state.setArea({ name: 'Near you', origin: 'custom', bounds }, false)
-      navigateTo({ type: 'bounds', ...bounds })
+      state.setArea({ name: 'Near you', origin: 'custom', bounds, hideBoundary: true }, false)
+      navigateTo({ type: 'bounds', ...bounds, duration: 5 })
     }).catch(() => {
       // Denied, timed-out or unavailable: keep the current map usable.
     })

@@ -4,7 +4,7 @@ import { weatherLabel, compass } from '../data/forecast'
 import { getViewer } from '../cesium/viewer'
 
 const REFRESH_MS = 30 * 60_000
-const MOVE_DEBOUNCE_MS = 2500
+const MOVE_DEBOUNCE_MS = 5000
 const fmt = (value: number | null, digits = 0) =>
   value === null ? '—' : `${value.toFixed(digits)}°`
 
