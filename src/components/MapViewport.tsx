@@ -27,7 +27,6 @@ import { attachUserLocation } from '../cesium/userLocation'
 import { attachProvinces } from '../cesium/provinces'
 import { attachCityTemperatures } from '../cesium/cityTemperatures'
 import { zoomTierFromAltitude } from '../data/calamity'
-import { useForecastStore } from '../store/forecastStore'
 
 function applyMode(mode: '2d' | '3d') {
   const viewer = getViewer()
@@ -160,7 +159,7 @@ export function MapViewport() {
                 destination.latitude,
                 150_000,
               ),
-              duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : destination.duration ?? 1,
+              duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : destination.duration ?? 1.6,
               easingFunction: C.EasingFunction.CUBIC_IN_OUT,
             })
           else
@@ -171,7 +170,7 @@ export function MapViewport() {
                 destination.east,
                 destination.north,
               ),
-              duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : destination.duration ?? 1,
+              duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : destination.duration ?? 2.5,
               easingFunction: C.EasingFunction.CUBIC_IN_OUT,
             })
         }
@@ -180,8 +179,6 @@ export function MapViewport() {
           const state = useDashboardStore.getState()
           if (!state.selecting) {
             const picked = viewer.scene.pick(event.position)
-            // Feature picks keep their event popup; drop any stale inspection.
-            if (picked?.id) useInspectionStore.getState().clear()
             const id = picked?.id?.properties?.earthquakeId?.getValue()
             const hazardId = picked?.id?.properties?.hazardId?.getValue()
             const naturalId =
@@ -189,13 +186,34 @@ export function MapViewport() {
             const flightId = picked?.id?.properties?.flightId?.getValue()
             const vesselId = picked?.id?.properties?.vesselId?.getValue()
             const placeName = picked?.id?.properties?.placeName?.getValue()
-            if (typeof id === 'string') state.selectEvent(id)
-            else if (typeof hazardId === 'string') state.selectHazard(hazardId)
-            else if (typeof naturalId === 'string')
+            // Hazard and vehicle pins keep their detail popup and take
+            // priority over a coordinate inspection.
+            if (typeof id === 'string') {
+              useInspectionStore.getState().close()
+              state.selectEvent(id)
+              return
+            }
+            if (typeof hazardId === 'string') {
+              useInspectionStore.getState().close()
+              state.selectHazard(hazardId)
+              return
+            }
+            if (typeof naturalId === 'string') {
+              useInspectionStore.getState().close()
               state.selectNatural(naturalId)
-            else if (typeof flightId === 'string') state.selectFlight(flightId)
-            else if (typeof vesselId === 'string') state.selectVessel(vesselId)
-            else if (typeof placeName === 'string' && placeName) {
+              return
+            }
+            if (typeof flightId === 'string') {
+              useInspectionStore.getState().close()
+              state.selectFlight(flightId)
+              return
+            }
+            if (typeof vesselId === 'string') {
+              useInspectionStore.getState().close()
+              state.selectVessel(vesselId)
+              return
+            }
+            if (typeof placeName === 'string' && placeName) {
               const position = picked?.id?.position?.getValue(
                 C.JulianDate.now(),
               )
@@ -203,45 +221,44 @@ export function MapViewport() {
                 ? C.Cartographic.fromCartesian(position)
                 : undefined
               if (carto) {
-                const place = {
-                  name: placeName,
-                  longitude: C.Math.toDegrees(carto.longitude),
-                  latitude: C.Math.toDegrees(carto.latitude),
-                }
-                state.selectPlace(place)
-                void useForecastStore
-                  .getState()
-                  .loadPlace(place.latitude, place.longitude)
-              } else state.clearEventSelection()
-            } else {
-              state.clearEventSelection()
-              // Bare-globe click: resolve the coordinate and inspect it.
-              const ray = viewer.camera.getPickRay(event.position)
-              const hit = ray
-                ? viewer.scene.globe.pick(ray, viewer.scene)
-                : undefined
-              const carto = hit
-                ? C.Cartographic.fromCartesian(hit)
-                : undefined
-              if (carto)
+                state.clearEventSelection()
                 useInspectionStore.getState().select({
                   longitude: C.Math.toDegrees(carto.longitude),
                   latitude: C.Math.toDegrees(carto.latitude),
+                  height: carto.height > 0 ? carto.height : null,
+                  label: placeName,
                 })
-              // Surface coverage gaps honestly instead of implying clear skies.
-              const weather = useWeatherStore.getState()
-              const viirsActive =
-                weather.layers.clouds ||
-                weather.layers.thermal ||
-                useMapStore.getState().imagery === 'clouds' ||
-                useMapStore.getState().imagery === 'thermal'
-              if (carto && viirsActive && viirsObservationGap(carto))
-                setHoverPlace({
-                  x: event.position.x,
-                  y: event.position.y,
-                  text: 'No current satellite observation available',
-                })
+                return
+              }
             }
+            state.clearEventSelection()
+            // Bare-globe click: resolve the coordinate and inspect it.
+            const ray = viewer.camera.getPickRay(event.position)
+            const hit = ray
+              ? viewer.scene.globe.pick(ray, viewer.scene)
+              : undefined
+            const carto = hit
+              ? C.Cartographic.fromCartesian(hit)
+              : undefined
+            if (carto)
+              useInspectionStore.getState().select({
+                longitude: C.Math.toDegrees(carto.longitude),
+                latitude: C.Math.toDegrees(carto.latitude),
+                height: carto.height > 0 ? carto.height : null,
+              })
+            // Surface coverage gaps honestly instead of implying clear skies.
+            const weather = useWeatherStore.getState()
+            const viirsActive =
+              weather.layers.clouds ||
+              weather.layers.thermal ||
+              useMapStore.getState().imagery === 'clouds' ||
+              useMapStore.getState().imagery === 'thermal'
+            if (carto && viirsActive && viirsObservationGap(carto))
+              setHoverPlace({
+                x: event.position.x,
+                y: event.position.y,
+                text: 'No current satellite observation available',
+              })
             return
           }
           const ray = viewer.camera.getPickRay(event.position)

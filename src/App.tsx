@@ -14,9 +14,12 @@ import { MonitoringLifecycle } from './components/MonitoringLifecycle'
 import { MapHazardControls } from './components/MapHazardControls'
 import { MapEventPopup } from './components/MapEventPopup'
 import { InspectionCard } from './components/InspectionCard'
+import { InspectionLifecycle } from './components/InspectionLifecycle'
 import { LoadingScreen } from './components/LoadingScreen'
 import { GlobeWeatherLegend } from './components/GlobeWeatherControls'
+import { MapClock } from './components/ReferenceClock'
 import { WindyViewport } from './components/WindyViewport'
+import { useInspectionStore } from './store/inspectionStore'
 import { useMapViewStore } from './store/mapViewStore'
 
 const MapViewport = lazy(async () => {
@@ -80,6 +83,7 @@ const panels: {
 export default function App() {
   const panel = useDashboardStore((state) => state.panel)
   const view = useMapViewStore(state => state.view)
+  const inspectionOpen = useInspectionStore((state) => state.open)
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && useDashboardStore.getState().selecting) {
@@ -96,6 +100,7 @@ export default function App() {
     <>
       <RuntimeNotice />
       <MonitoringLifecycle />
+      <InspectionLifecycle />
       <LocationStartup />
       <main className="app-main">
         <section className={`map-frame map-view-${view}`} aria-label="Geographic workspace">
@@ -146,7 +151,14 @@ export default function App() {
               </div>
             </aside>
           ))}
-          {view === 'globe' && <><MapEventPopup /><InspectionCard /><GlobeWeatherLegend /></>}
+          {view === 'globe' && (
+            <>
+              <MapEventPopup />
+              <InspectionCard />
+              <MapClock />
+              {!inspectionOpen && <GlobeWeatherLegend />}
+            </>
+          )}
         </section>
       </main>
     </>

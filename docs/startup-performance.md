@@ -12,9 +12,11 @@ The startup path was changed after reports of slow loading.
 - Default country/city overlays total about 280 KB. Build-time render derivatives
   strip unused metadata while preserving source names and exact coordinates.
   Original GeoJSON downloads remain unchanged. Airports/ports load on selection.
-- A bundled Natural Earth II background appears independently of online tile
-  providers. Failed online street tiles are hidden so the reference background
-  can remain usable. This background is low resolution and has unknown acquisition time.
+- A bundled NASA Blue Marble basemap (locally tiled, geographic scheme, both
+  poles covered) appears independently of online tile providers. Missing or
+  failed street/satellite/observation tiles resolve to transparent, so the
+  permanent basemap remains visible underneath. It is a cloud-free 2002
+  composite, not current imagery.
 - The renderer draws on demand instead of continuously while stationary. Quality,
   layers, navigation and asynchronous tile arrivals explicitly/automatically request frames.
 - Flat-globe points/borders avoid ground-clamping work. Clamping is enabled when

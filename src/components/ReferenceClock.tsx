@@ -13,33 +13,25 @@ const philippines = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 })
 
-export function ReferenceClock({ compact = false }: { compact?: boolean }) {
+function useNow() {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(timer)
   }, [])
-  if (compact)
-    return (
-      <time
-        className="rail-clock"
-        dateTime={now.toISOString()}
-        title={`UTC ${utc.format(now)} · Philippine Time ${philippines.format(now)}`}
-      >
-        UTC {utc.format(now).slice(-8)} · PHT{' '}
-        {philippines.format(now).slice(-8)}
-      </time>
-    )
+  return now
+}
+
+/** Floating UTC chip on the map; PHT shown on hover via title. */
+export function MapClock() {
+  const now = useNow()
   return (
-    <section className="panel-section" aria-label="Reference time">
-      <div className="panel-title">Reference time</div>
-      <span className="clock-label">UTC</span>
-      <time dateTime={now.toISOString()}>{utc.format(now)}</time>
-      <span className="clock-label">Philippine Standard Time · UTC+8</span>
-      <time dateTime={now.toISOString()}>{philippines.format(now)}</time>
-      <p className="map-note">
-        Device clock. Data observation times are shown separately.
-      </p>
-    </section>
+    <time
+      className="map-clock"
+      dateTime={now.toISOString()}
+      title={`UTC ${utc.format(now)} · Philippine Time ${philippines.format(now)}`}
+    >
+      UTC {utc.format(now).slice(-8)}
+    </time>
   )
 }

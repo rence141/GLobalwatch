@@ -1,4 +1,5 @@
 import * as C from 'cesium'
+import { fadeImageryLayer, guardImageryProvider } from './imagery'
 import { useGfmStore } from '../store/gfmStore'
 import { useDashboardStore } from '../store/dashboardStore'
 
@@ -45,37 +46,49 @@ export function attachGfm(viewer: C.Viewer): () => void {
       view.east > scene.bounds.west &&
       view.south < scene.bounds.north &&
       view.north > scene.bounds.south
-    for (const layer of layers.values()) layer.show = false
+    for (const layer of layers.values())
+      fadeImageryLayer(viewer, layer, 0, false, 220)
     if (feed.enabled)
       for (const scene of feed.scenes) {
         const existing = layers.get(scene.id)
         if (existing) {
-          existing.show = intersects(scene)
+          fadeImageryLayer(viewer, existing, ALPHA, intersects(scene), 260)
           continue
         }
-        const provider = new C.UrlTemplateImageryProvider({
-          url: scene.tileUrl,
-          credit:
-            'Copernicus EMS Global Flood Monitoring — observed flood extent (model)',
-          // Restrict tile requests to the actual COG footprint; TiTiler
-          // returns 404 for tiles outside the raster bounds.
-          rectangle:
-            scene.bounds.east > scene.bounds.west
-              ? C.Rectangle.fromDegrees(
-                  scene.bounds.west,
-                  scene.bounds.south,
-                  scene.bounds.east,
-                  scene.bounds.north,
-                )
-              : undefined,
-          minimumLevel: 0,
-          maximumLevel: 13,
+        const provider = guardImageryProvider(
+          new C.UrlTemplateImageryProvider({
+            url: scene.tileUrl,
+            credit:
+              'Copernicus EMS Global Flood Monitoring — observed flood extent (model)',
+            // Restrict tile requests to the actual COG footprint; TiTiler
+            // returns 404 for tiles outside the raster bounds.
+            rectangle:
+              scene.bounds.east > scene.bounds.west
+                ? C.Rectangle.fromDegrees(
+                    scene.bounds.west,
+                    scene.bounds.south,
+                    scene.bounds.east,
+                    scene.bounds.north,
+                  )
+                : undefined,
+            minimumLevel: 0,
+            maximumLevel: 13,
+            // Missing tiles must reveal the basemap, not a black rectangle.
+            hasAlphaChannel: true,
+          }),
+          { transparentOnError: true },
+        )
+        const layer = new C.ImageryLayer(provider, {
+          show: false,
+          alpha: 0,
+          minificationFilter: C.TextureMinificationFilter.LINEAR,
+          magnificationFilter: C.TextureMagnificationFilter.LINEAR,
+          maximumAnisotropy: 8,
         })
-        const layer = viewer.imageryLayers.addImageryProvider(provider)
-        layer.alpha = ALPHA
+        viewer.imageryLayers.add(layer)
         // Hide scenes whose footprint does not intersect the current view;
         // TiTiler returns 404 for tiles outside the COG bounds.
-        layer.show = intersects(scene)
+        fadeImageryLayer(viewer, layer, ALPHA, intersects(scene), 260)
         layers.set(scene.id, layer)
       }
     viewer.scene.requestRender()

@@ -60,8 +60,10 @@ no native image tool or policy exception is required.
 | Source | Current use | Review status |
 | --- | --- | --- |
 | Natural Earth | Bundled generalized reference features | Public-domain source terms recorded; not official Philippine geography |
+| NASA Blue Marble | Bundled permanent basemap (land/ocean/ice 2002 composite) | NASA open data; fixed cloud-free composite, not current observation |
 | OpenStreetMap | Reference street tiles | Copyright/credits retained; production tile policy review required |
-| Esri | Composite basemap and rendered elevation | Credits retained; production access/terms review pending |
+| EOX / Copernicus Sentinel-2 | Satellite basemap (2024 cloudless mosaic) | Attribution retained; EOX terms and production review pending |
+| Esri | Rendered elevation | Credits retained; production access/terms review pending |
 | Marine Regions / VLIZ | Online international EEZ reference | Credits retained; source edition/redistribution review pending |
 | NAMRIA and other official Philippine sources | Not integrated | Acquisition, redistribution rights and geographic validation pending |
 

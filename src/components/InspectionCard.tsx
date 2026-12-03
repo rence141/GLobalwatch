@@ -1,360 +1,392 @@
-import { useMemo } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
+import { formatCoord, formatUtc } from '../inspection/geo'
+import { INSPECTION_MODE_ORDER, INSPECTION_MODES } from '../inspection/modes'
+import type {
+  InspectionChart,
+  InspectionMode,
+  InspectionStatus,
+  InformationKind,
+} from '../inspection/types'
 import { useInspectionStore } from '../store/inspectionStore'
-import { useDashboardStore } from '../store/dashboardStore'
-import { useMapStore } from '../store/mapStore'
-import { useEarthquakeStore } from '../store/earthquakeStore'
-import { useGfmStore } from '../store/gfmStore'
-import { useWeatherStore, weatherLayers } from '../store/weatherStore'
-import { viirsCompositeDate } from '../cesium/weather'
-import { weatherLabel, compass } from '../data/forecast'
-import type { WeatherLayer } from '../store/weatherStore'
 
-const haversineKm = (aLat: number, aLon: number, bLat: number, bLon: number) => {
-  const rad = Math.PI / 180
-  const dLat = (bLat - aLat) * rad
-  const dLon = (bLon - aLon) * rad
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(dLon / 2) ** 2
-  return 6371 * 2 * Math.asin(Math.sqrt(h))
+const KIND_LABELS: Record<InformationKind, string> = {
+  observed: 'Observed',
+  model: 'Model',
+  forecast: 'Forecast',
+  reference: 'Reference',
+  estimated: 'Estimated',
+  reported: 'Reported',
 }
 
-const fmt = (n: number | null, digits = 0) =>
-  n === null ? '—' : n.toFixed(digits)
+const STATUS_LABELS: Record<InspectionStatus, string> = {
+  loading: 'Loading',
+  ready: 'Ready',
+  stale: 'Stale',
+  unavailable: 'Unavailable',
+  error: 'Error',
+}
 
-function ModeFacts({ mode }: { mode: string }) {
-  const point = useInspectionStore((s) => s.point)
-  const gfmScenes = useGfmStore((s) => s.scenes)
-  const weatherEnabled = useWeatherStore((s) => s.layers)
-  const rows = useMemo(() => {
-    const viirsDate = viirsCompositeDate().toISOString().slice(0, 10)
-    const base: [string, string][] = (() => {
-    switch (mode) {
-      case 'satellite':
-        return [
-          ['Source', 'EOX Sentinel-2 cloudless 2024'],
-          ['Composition', 'Annual cloud-free mosaic'],
-          ['Resolution', '≈10 m (Sentinel-2 native)'],
-          ['Acquisition', 'Per-pixel dates vary; not exposed'],
-          ['Land cover', 'Visible in imagery; not classified'],
-        ]
-      case 'clouds':
-        return [
-          ['Instrument', 'VIIRS · NOAA-20'],
-          ['Observation', `Daily composite ${viirsDate}`],
-          ['Resolution', '≈375 m at nadir'],
-          ['Cloud properties', 'Not measured by this product'],
-          ['Coverage', 'Daylit areas; polar night shows basemap'],
-        ]
-      case 'thermal':
-        return [
-          ['Instrument', 'VIIRS Band I5 · NOAA-20'],
-          ['Observation', `Daily composite ${viirsDate}`],
-          ['Product', 'Brightness temperature'],
-          ['Coverage', 'Daylit areas; polar night shows basemap'],
-        ]
-      case 'precipitation':
-        return [
-          ['Source', 'NASA IMERG'],
-          ['Product', 'Precipitation rate composite'],
-          ['Resolution', '≈0.1° (~10 km)'],
-          ['Latency', '≈36 h behind real time'],
-        ]
-      case 'gfm': {
-        const covering = point
-          ? gfmScenes.filter(
-              (scene) =>
-                point.longitude >= scene.bounds.west &&
-                point.longitude <= scene.bounds.east &&
-                point.latitude >= scene.bounds.south &&
-                point.latitude <= scene.bounds.north,
-            )
-          : []
-        return [
-          [
-            'Observed flood scenes',
-            covering.length
-              ? covering
-                  .map((s) => new Date(s.datetime).toISOString().slice(0, 10))
-                  .join(', ')
-              : 'None cover this point',
-          ],
-          ['Sensor', 'Sentinel-1 SAR (modelled extent)'],
-          ['Meaning', 'Scene footprint coverage, not pixel-confirmed inundation'],
-        ]
-      }
-      case 'street':
-        return [
-          ['Basemap', 'OpenStreetMap'],
-          ['Address', 'Reverse geocoded above'],
-          ['Roads/buildings', 'Not queried for this point'],
-          ['Nearby facilities', 'Reference places not queried'],
-        ]
-      default:
-        return []
-    }
-    })()
-    const overlays = weatherLayers.filter(
-      (id) => weatherEnabled[id] && id !== mode,
-    )
-    return overlays.length
-      ? [
-          ...base,
-          [
-            'Also enabled',
-            overlays.map((id) => MODE_LABELS[id] ?? id).join(', '),
-          ],
-        ]
-      : base
-  }, [mode, point, gfmScenes, weatherEnabled])
-  if (!rows.length) return null
+function ModeIcon({ mode, size = 16 }: { mode: InspectionMode; size?: number }) {
+  const common = {
+    width: size,
+    height: size,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.7,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+  }
+  switch (mode) {
+    case 'satellite':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5S9.6 5.8 12 3.5Z" />
+        </svg>
+      )
+    case 'clouds':
+      return (
+        <svg {...common}>
+          <path d="M7 18h9.5a3.5 3.5 0 0 0 .4-7 5.5 5.5 0 0 0-10.5 1.4A3.4 3.4 0 0 0 7 18Z" />
+          <path d="M8 21h8" />
+        </svg>
+      )
+    case 'terrain':
+      return (
+        <svg {...common}>
+          <path d="m3 19 6.2-10 4 6 2.3-3.4L21 19H3Z" />
+          <path d="m8 13 1.2-2 1.3 2" />
+        </svg>
+      )
+    case 'street':
+      return (
+        <svg {...common}>
+          <path d="M4 21 9 3M20 21 15 3M12 5v2M12 11v2M12 17v2" />
+        </svg>
+      )
+    case 'flood':
+      return (
+        <svg {...common}>
+          <path d="M3 9c2 0 2-1.5 4-1.5S9 9 11 9s2-1.5 4-1.5S17 9 19 9s2-1.5 2-1.5" />
+          <path d="M3 14c2 0 2-1.5 4-1.5S9 14 11 14s2-1.5 4-1.5S17 14 19 14s2-1.5 2-1.5" />
+          <path d="M3 19c2 0 2-1.5 4-1.5S9 19 11 19s2-1.5 4-1.5S17 19 19 19s2-1.5 2-1.5" />
+        </svg>
+      )
+    case 'weather':
+      return (
+        <svg {...common}>
+          <circle cx="8" cy="8" r="3.2" />
+          <path d="M8 2.5v1M8 12.5v1M2.5 8h1M12.5 8h1M4.1 4.1l.7.7M11.2 11.2l.7.7M11.9 4.1l-.7.7M4.8 11.2l-.7.7" />
+          <path d="M13 20h6a2.5 2.5 0 0 0 .2-5 4 4 0 0 0-7.7 1A2.5 2.5 0 0 0 13 20Z" />
+        </svg>
+      )
+    case 'seismic':
+      return (
+        <svg {...common}>
+          <path d="M2 12h3l2-6 4 12 2.5-8 2 4H22" />
+        </svg>
+      )
+  }
+  return null
+}
+
+function StatusPill({ status }: { status: InspectionStatus }) {
   return (
-    <dl className="inspect-facts">
-      {rows.map(([k, v]) => (
-        <div key={k} className="inspect-fact">
-          <dt>{k}</dt>
-          <dd>{v}</dd>
-        </div>
-      ))}
-    </dl>
+    <span className={`inspection-status inspection-status-${status}`}>
+      {STATUS_LABELS[status]}
+    </span>
   )
 }
 
-const MODE_LABELS: Record<string, string> = {
-  street: 'Street map',
-  satellite: 'Satellite imagery',
-  gfm: 'Flood extent',
-  clouds: 'Satellite clouds',
-  thermal: 'Thermal imagery',
-  precipitation: 'Precipitation',
+function Chart({ chart }: { chart: InspectionChart }) {
+  const values = chart.values.filter((value) => Number.isFinite(value))
+  if (!values.length) return null
+  const min = chart.kind === 'elevation' ? chart.min : 0
+  const max =
+    chart.kind === 'elevation' ? chart.max : Math.max(1, ...values)
+  const range = Math.max(1, max - min)
+  const caption =
+    chart.kind === 'elevation'
+      ? 'Elevation profile'
+      : chart.kind === 'river'
+        ? 'River discharge'
+        : chart.label
+  const unit = chart.unit
+  return (
+    <figure className={`inspection-chart inspection-chart-${chart.kind}`}>
+      <figcaption>
+        <span>{caption}</span>
+        <small>{unit}</small>
+      </figcaption>
+      <div
+        className="inspection-bars"
+        role="img"
+        aria-label={`${caption} in ${unit}`}
+      >
+        {values.map((value, index) => (
+          <span
+            key={`${index}-${value}`}
+            className="inspection-bar"
+            style={{
+              height: `${Math.max(4, ((value - min) / range) * 100)}%`,
+            }}
+            title={`${chart.kind === 'river' || chart.kind === 'daily' ? chart.labels[index] ?? '' : ''} ${value.toFixed(chart.kind === 'elevation' ? 0 : 1)} ${unit}`}
+          />
+        ))}
+      </div>
+      <div className="inspection-chart-axis">
+        <span>
+          {chart.kind === 'elevation'
+            ? chart.startLabel
+            : chart.labels[0] ?? ''}
+        </span>
+        {chart.kind === 'elevation' && (
+          <span>
+            {chart.min.toFixed(0)}–{chart.max.toFixed(0)} m
+          </span>
+        )}
+        <span>
+          {chart.kind === 'elevation'
+            ? chart.endLabel
+            : chart.labels.at(-1) ?? ''}
+        </span>
+      </div>
+    </figure>
+  )
 }
 
 export function InspectionCard() {
-  const dataset = useInspectionStore((s) => s.dataset)
-  const imagery = useMapStore((s) => s.imagery)
-  const dashboard = useDashboardStore()
-  const quakes = useEarthquakeStore((s) => s.snapshot)
-  const quakeState = useEarthquakeStore((s) => s.state)
-  const quakeEnabled = useEarthquakeStore((s) => s.enabled)
+  const open = useInspectionStore((state) => state.open)
+  const point = useInspectionStore((state) => state.point)
+  const mode = useInspectionStore((state) => state.mode)
+  const card = useInspectionStore((state) => state.card)
+  const place = useInspectionStore((state) => state.place)
+  const placeStatus = useInspectionStore((state) => state.placeStatus)
+  const supplements = useInspectionStore((state) => state.supplements)
+  const status = useInspectionStore((state) => state.status)
+  const error = useInspectionStore((state) => state.error)
+  const setMode = useInspectionStore((state) => state.setMode)
+  const retry = useInspectionStore((state) => state.retry)
+  const close = useInspectionStore((state) => state.close)
+  const bodyRef = useRef<HTMLDivElement>(null)
 
-  const hasPopup =
-    dashboard.selectedEventId ||
-    dashboard.selectedHazardId ||
-    dashboard.selectedNaturalId ||
-    dashboard.selectedFlightId ||
-    dashboard.selectedVesselId ||
-    dashboard.selectedPlace
+  useEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = 0
+  }, [point?.latitude, point?.longitude, mode])
 
-  const nearby = useMemo(() => {
-    const point = dataset?.point
-    if (!point || !quakes || !dashboard.showEarthquakes || !quakeEnabled)
-      return []
-    return quakes.reports
-      .map((r) => ({
-        ...r,
-        km: haversineKm(
-          point.latitude,
-          point.longitude,
-          r.latitude,
-          r.longitude,
-        ),
-      }))
-      .filter((r) => r.km <= 2000)
-      .sort((a, b) => a.km - b.km)
-      .slice(0, 3)
-  }, [dataset, quakes, dashboard.showEarthquakes, quakeEnabled])
-
-  if (!dataset || hasPopup) return null
-
-  const { point, address, conditions, elevation } = dataset
-  const mode = String(imagery) as WeatherLayer | 'street' | 'satellite' | 'gfm'
-  const modeLabel = MODE_LABELS[mode] ?? 'Map'
-
-  const section = <T,>(s: {
-    status: string
-    data: T | null
-    error: string
-  }) =>
-    s.status === 'loading' ? (
-      <p className="inspect-note">Loading…</p>
-    ) : s.status === 'error' ? (
-      <p className="inspect-note inspect-error">{s.error}</p>
-    ) : s.status === 'unavailable' ? (
-      <p className="inspect-note">{s.error}</p>
-    ) : null
-
-  const c = conditions.data
-  const e = elevation.data
-  const maxProfile = e?.profile.length
-    ? Math.max(...e.profile.map((p) => p.elevationM))
-    : 1
-  const minProfile = e?.profile.length
-    ? Math.min(...e.profile.map((p) => p.elevationM))
-    : 0
-  const profileRange = Math.max(maxProfile - minProfile, 1)
+  if (!open || !point) return null
+  const activeMode = mode ?? 'street'
+  const definition = INSPECTION_MODES[activeMode]
+  const title =
+    place?.name ??
+    point.label ??
+    card?.title ??
+    (placeStatus === 'loading' ? 'Locating…' : 'Selected location')
+  const subtitle =
+    place?.displayName ??
+    card?.subtitle ??
+    `${formatCoord(point.latitude, point.longitude)}${
+      point.height === null ? '' : ` · ${Math.round(point.height)} m`
+    }`
+  const source = card?.source
+  const showLoading = !card && status === 'loading'
+  const showUnavailable = !card && status === 'unavailable'
+  const showError = !card && status === 'error'
 
   return (
-    <section className="inspect-card" aria-label="Location inspection">
-      <div className="inspect-head">
-        <div>
-          <span className="inspect-mode">{modeLabel}</span>
-          <span className="inspect-coords">
-            {point.latitude.toFixed(3)}°, {point.longitude.toFixed(3)}°
+    <section
+      className="inspection-card"
+      style={{ '--inspection-accent': definition.accent } as CSSProperties}
+      aria-label="Location inspection"
+    >
+      <header className="inspection-head">
+        <div className="inspection-heading">
+          <span className="inspection-kicker">
+            <ModeIcon mode={activeMode} />
+            {definition.label}
           </span>
+          <h2>{title}</h2>
+          <p>{subtitle}</p>
         </div>
         <button
+          className="inspection-close"
           aria-label="Close inspection"
-          onClick={() => useInspectionStore.getState().clear()}
+          onClick={close}
         >
           ×
         </button>
-      </div>
+      </header>
 
-      <div className="inspect-body">
-      <h2 className="inspect-place">
-        {address.status === 'ready'
-          ? address.data!.displayName
-          : address.status === 'loading'
-            ? 'Locating…'
-            : 'Location name unavailable'}
-      </h2>
-      <a className="inspect-street-link" target="_blank" rel="noopener noreferrer" href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${point.latitude},${point.longitude}`}>Street View ↗ <span>Historical imagery</span></a>
+      <nav className="inspection-modes" aria-label="Analysis mode">
+        {INSPECTION_MODE_ORDER.map((entry) => (
+          <button
+            key={entry}
+            aria-pressed={entry === activeMode}
+            title={INSPECTION_MODES[entry].description}
+            onClick={() => setMode(entry)}
+          >
+            <ModeIcon mode={entry} size={14} />
+            <span>{INSPECTION_MODES[entry].short}</span>
+          </button>
+        ))}
+      </nav>
 
-      <ModeFacts mode={mode} />
-      {section(address)}
-
-      <div className="inspect-block">
-        <h3>Conditions · model</h3>
-        {section(conditions)}
-        {c && (
-          <dl className="inspect-facts">
-            <div className="inspect-fact">
-              <dt>Now</dt>
-              <dd>
-                {weatherLabel(c.weatherCode)} ·{' '}
-                {fmt(c.temperatureC, 1)}°C
-                {c.apparentC !== null && ` (feels ${fmt(c.apparentC, 1)}°C)`}
-              </dd>
+      <div className="inspection-body" ref={bodyRef}>
+        {showLoading && (
+          <div className="inspection-loading" role="status">
+            <span className="inspection-spinner" />
+            <div>
+              <strong>Loading {definition.short.toLowerCase()} context</strong>
+              <p>
+                Requesting {definition.description.toLowerCase()} for{' '}
+                {formatCoord(point.latitude, point.longitude)}.
+              </p>
             </div>
-            <div className="inspect-fact">
-              <dt>Wind</dt>
-              <dd>
-                {fmt(c.windKmh)} km/h {compass(c.windDirection)}
-              </dd>
-            </div>
-            <div className="inspect-fact">
-              <dt>Humidity / pressure</dt>
-              <dd>
-                {fmt(c.humidity)}% · {fmt(c.pressureHpa)} hPa
-              </dd>
-            </div>
-            <div className="inspect-fact">
-              <dt>Precip / cloud</dt>
-              <dd>
-                {c.precipitationMm ? `${fmt(c.precipitationMm, 1)} mm` : '0 mm'}{' '}
-                · {fmt(c.cloudCoverPct)}% model cloud
-              </dd>
-            </div>
-            {c.time && (
-              <div className="inspect-fact inspect-fact-wide">
-                <dt>Model time</dt>
-                <dd>
-                  {c.time.replace('T', ' ').slice(0, 16)} ({c.timezone})
-                </dd>
-              </div>
-            )}
-          </dl>
+          </div>
         )}
-      </div>
 
-      <div className="inspect-block">
-        <h3>Terrain · model ~90 m</h3>
-        {section(elevation)}
-        {e && (
+        {showError && (
+          <div className="inspection-state inspection-state-error" role="alert">
+            <strong>Analysis unavailable</strong>
+            <p>{error || 'The source request failed.'}</p>
+            <button onClick={retry}>Try again</button>
+          </div>
+        )}
+
+        {showUnavailable && (
+          <div className="inspection-state" role="status">
+            <strong>No data for this location</strong>
+            <p>{error || 'The selected analysis has no coverage here.'}</p>
+            <button onClick={retry}>Check again</button>
+          </div>
+        )}
+
+        {card && (
           <>
-            <dl className="inspect-facts">
-              <div className="inspect-fact">
-                <dt>Elevation</dt>
-                <dd>{fmt(e.elevationM)} m</dd>
-              </div>
-              <div className="inspect-fact">
-                <dt>Slope / aspect</dt>
-                <dd>
-                  {e.slopePct === null ? '—' : `${e.slopePct}%`}
-                  {e.aspectDeg !== null &&
-                    e.aspectDeg !== undefined &&
-                    ` · ${compass(e.aspectDeg)}`}
-                </dd>
-              </div>
-            </dl>
-            {e.profile.length > 1 && (
-              <div
-                className="inspect-profile"
-                role="img"
-                aria-label="Elevation profile north to south"
-              >
-                {e.profile.map((p) => (
-                  <span
-                    key={p.distanceKm}
-                    className="inspect-profile-bar"
-                    style={{
-                      height: `${Math.max(
-                        8,
-                        ((p.elevationM - minProfile) / profileRange) * 100,
-                      )}%`,
-                    }}
-                    title={`${p.distanceKm} km · ${p.elevationM} m`}
-                  />
+            <div className="inspection-status-line">
+              <StatusPill status={card.status} />
+              <span className={`inspection-kind inspection-kind-${card.source.kind}`}>
+                {KIND_LABELS[card.source.kind]}
+              </span>
+              <span className="inspection-observed">
+                {card.source.observedLabel}
+              </span>
+            </div>
+
+            {card.status === 'stale' && (
+              <p className="inspection-banner">
+                Retained source data. A fresh request failed; values may be
+                outdated.
+              </p>
+            )}
+            {card.status === 'error' && (
+              <p className="inspection-banner inspection-banner-error">
+                {card.error || 'The source request failed.'}{' '}
+                <button onClick={retry}>Retry</button>
+              </p>
+            )}
+
+            {card.metrics.length > 0 && (
+              <div className="inspection-metrics">
+                {card.metrics.map((metric) => (
+                  <div
+                    key={metric.label}
+                    className={`inspection-metric tone-${metric.tone ?? 'default'}`}
+                  >
+                    <span>{metric.label}</span>
+                    <strong>{metric.value}</strong>
+                    {metric.detail && <small>{metric.detail}</small>}
+                  </div>
                 ))}
               </div>
             )}
+
+            {card.chart && <Chart chart={card.chart} />}
+
+            {card.sections.map((section) => (
+              <section className="inspection-section" key={section.title}>
+                <h3>{section.title}</h3>
+                <dl>
+                  {section.rows.map((row, index) => (
+                    <div key={`${row.label}-${index}`}>
+                      <dt>{row.label}</dt>
+                      <dd>
+                        {row.value}
+                        {row.detail && <small>{row.detail}</small>}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                {section.note && <p>{section.note}</p>}
+              </section>
+            ))}
+
+            {supplements.length > 0 && (
+              <section className="inspection-supplements">
+                <h3>Also active here</h3>
+                <div>
+                  {supplements.map((supplement) => (
+                    <button
+                      key={supplement.mode}
+                      onClick={() => setMode(supplement.mode)}
+                      title={`Switch to ${INSPECTION_MODES[supplement.mode].label}`}
+                    >
+                      <span>
+                        <ModeIcon mode={supplement.mode} size={14} />
+                        {INSPECTION_MODES[supplement.mode].short}
+                      </span>
+                      <strong>{supplement.summary}</strong>
+                      <StatusPill status={supplement.status} />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {card.note && <p className="inspection-note">{card.note}</p>}
+
+            <details className="inspection-details">
+              <summary>Technical metadata &amp; source</summary>
+              <dl>
+                {card.metadata.map((row, index) => (
+                  <div key={`${row.label}-${index}`}>
+                    <dt>{row.label}</dt>
+                    <dd>{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              {source && (
+                <>
+                  <p className="inspection-source-name">{source.name}</p>
+                  <p>{source.attribution}</p>
+                  <p>{source.limitations}</p>
+                  <p className="inspection-source-times">
+                    {source.observedAt !== null &&
+                      `Observed ${formatUtc(source.observedAt)} · `}
+                    {source.retrievedAt !== null &&
+                      `Retrieved ${formatUtc(source.retrievedAt)}`}
+                  </p>
+                  {source.url && (
+                    <a href={source.url} target="_blank" rel="noreferrer">
+                      Original source ↗
+                    </a>
+                  )}
+                </>
+              )}
+            </details>
+
+            <footer className="inspection-footer">
+              <span>
+                {source?.attribution ?? 'Source attribution unavailable'}
+              </span>
+              {source?.retrievedAt !== null && source?.retrievedAt !== undefined && (
+                <small>Retrieved {formatUtc(source.retrievedAt)}</small>
+              )}
+            </footer>
           </>
         )}
-      </div>
-
-      {dashboard.showEarthquakes && quakeEnabled && (
-        <div className="inspect-block">
-          <h3>Nearby earthquakes</h3>
-          {quakeState === 'loading' ? (
-            <p className="inspect-note">Loading feed…</p>
-          ) : nearby.length === 0 ? (
-            <p className="inspect-note">
-              No reported events within 2,000 km in the current feed.
-            </p>
-          ) : (
-            <ul className="inspect-quakes">
-              {nearby.map((q) => (
-                <li key={q.id}>
-                  <span className="inspect-quake-mag">
-                    M {q.magnitude === null ? '?' : q.magnitude.toFixed(1)}
-                  </span>
-                  <span>
-                    {Math.round(q.km).toLocaleString()} km ·{' '}
-                    {q.depthKm === null ? '?' : `${q.depthKm} km`} deep ·{' '}
-                    {new Date(q.occurredAt).toISOString().slice(0, 10)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {quakeState === 'error' && (
-            <p className="inspect-note inspect-error">
-              Feed unavailable; retained reports may be outdated.
-            </p>
-          )}
-        </div>
-      )}
-
-      <details className="inspect-details">
-        <summary>Sources &amp; notes</summary>
-        <ul>
-          <li>Address: BigDataCloud / OpenStreetMap — not official naming.</li>
-          <li>Conditions: Open-Meteo model output, not a PAGASA forecast.</li>
-          <li>Elevation: Open-Meteo terrain model (~90 m posting).</li>
-          <li>Missing observations are shown as unavailable, never as safe.</li>
-          <li>Not a substitute for official disaster advisories.</li>
-        </ul>
-      </details>
       </div>
     </section>
   )

@@ -6,7 +6,6 @@ import {
 import { useMapViewStore } from '../store/mapViewStore'
 import { appConfig } from '../config/app'
 import { FeedStatus } from './FeedStatus'
-import { ReferenceClock } from './ReferenceClock'
 import { GeographicSearch } from './GeographicSearch'
 
 const panels: { id: WorkspaceTab; label: string; icon: ReactNode }[] = [
@@ -62,33 +61,23 @@ const searchIcon = (
   </svg>
 )
 
-const clockIcon = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-    <circle cx="12" cy="12" r="9" />
-    <path d="M12 7v5l3.5 2" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
-
 /** Left icon rail replacing the top navbar; panels still open one at a time. */
 export function Toolbar() {
   const panel = useDashboardStore((state) => state.panel)
   const view = useMapViewStore((state) => state.view)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [clockOpen, setClockOpen] = useState(false)
   const rail = useRef<HTMLElement>(null)
 
   useEffect(() => {
-    if (!searchOpen && !clockOpen) return
+    if (!searchOpen) return
     const onDown = (event: MouseEvent) => {
       if (rail.current && !rail.current.contains(event.target as Node)) {
         setSearchOpen(false)
-        setClockOpen(false)
       }
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setSearchOpen(false)
-        setClockOpen(false)
       }
     }
     document.addEventListener('mousedown', onDown)
@@ -97,7 +86,7 @@ export function Toolbar() {
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
-  }, [searchOpen, clockOpen])
+  }, [searchOpen])
 
   return (
     <nav className="tool-rail" aria-label="Workspace" ref={rail}>
@@ -130,10 +119,7 @@ export function Toolbar() {
         aria-expanded={searchOpen}
         aria-label="Place search"
         title="Search place or coordinates"
-        onClick={() => {
-          setClockOpen(false)
-          setSearchOpen((value) => !value)
-        }}
+        onClick={() => setSearchOpen((value) => !value)}
       >
         {searchIcon}
         <span className="tool-label">Search</span>
@@ -154,25 +140,6 @@ export function Toolbar() {
       <div className="rail-popover-slot">
         <FeedStatus compact />
       </div>
-      <button
-        className={`tool-button${clockOpen ? ' active' : ''}`}
-        aria-expanded={clockOpen}
-        aria-label="Reference time"
-        title="Reference time"
-        onClick={() => {
-          setSearchOpen(false)
-          setClockOpen((value) => !value)
-        }}
-      >
-        {clockIcon}
-        <span className="tool-label">Clock</span>
-      </button>
-      {clockOpen && (
-        <div className="rail-popover clock-popover" role="dialog" aria-label="Reference time">
-          <ReferenceClock compact />
-          <p className="map-note">Device clock · data times shown per source.</p>
-        </div>
-      )}
       {searchOpen && (
         <div className="rail-popover search-popover" role="dialog" aria-label="Place search">
           <GeographicSearch />

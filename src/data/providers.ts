@@ -243,16 +243,18 @@ export const providers = {
       'Daily composite satellite reflectance imagery; not live video or cloud-free surface monitoring.',
   },
   earth: {
-    name: 'Bundled Earth basemap',
-    organization: 'Natural Earth',
+    name: 'Bundled Earth basemap · NASA Blue Marble',
+    organization: 'NASA Earth Observatory',
     kind: 'basemap',
-    url: 'cesium/Assets/Textures/NaturalEarthII/{z}/{x}/{reverseY}.jpg',
-    attribution: 'Natural Earth II (bundled reference basemap)',
-    sourceUrl: 'https://www.naturalearthdata.com/',
-    license: 'Public domain; bundled with Cesium',
+    url: 'textures/earth/{z}/{y}/{x}.jpg',
+    attribution:
+      'NASA Blue Marble: Land Surface, Ocean Color and Sea Ice — NASA Earth Observatory (Reto Stöckli)',
+    sourceUrl:
+      'https://visibleearth.nasa.gov/images/57730/the-blue-marble-land-surface-ocean-color-and-sea-ice',
+    license: 'NASA open data / public domain; source attribution retained',
     observationTime: null,
     limitation:
-      'Low-resolution reference background while online tiles load. Not current observations; acquisition date not supplied.',
+      'Cloud-free fixed 2002 composite (land surface, ocean colour and sea ice). Not current imagery. Used as the permanent reference basemap because the geographic tiles cover both poles.',
   },
   street: {
     name: 'Street basemap',

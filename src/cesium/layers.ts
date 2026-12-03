@@ -1,6 +1,5 @@
 import * as C from 'cesium'
 import { useMapStore, type Overlay } from '../store/mapStore'
-import { weatherLayers } from '../store/weatherStore'
 import { useSettingsStore } from '../store/settingsStore'
 import { appConfig } from '../config/app'
 import { providers } from '../data/providers'
@@ -8,6 +7,11 @@ import { useProviderStore } from '../store/providerStore'
 import type { LayerStatus } from '../store/mapStore'
 import { featureName, loadGeography } from './geography'
 import { isFacingCamera } from './visibility'
+import {
+  createSatelliteLayer,
+  guardImageryProvider,
+  smoothstep,
+} from './imagery'
 import {
   geometryStats,
   type GeoPolygonGeometry,
@@ -41,7 +45,32 @@ export function attachLayers(viewer: C.Viewer): () => void {
   let satellite: C.ImageryLayer | undefined
   let eez: C.ImageryLayer | undefined
   let terrain: C.ArcGISTiledElevationTerrainProvider | undefined
-  const flat = new C.EllipsoidTerrainProvider()
+  const flat = viewer.terrainProvider
+  const street = viewer.imageryLayers.get(1)
+  let satelliteWeight = useMapStore.getState().imagery === 'street' ? 0 : 1
+  let lastUpdate = performance.now()
+
+  // Fade the selected cartography into Blue Marble over regional distances.
+  // The same opacity applies to every tile, including at ±180° longitude.
+  function updateDetail() {
+    const now = performance.now()
+    const step = Math.min(1, (now - lastUpdate) / 320)
+    lastUpdate = now
+    const target = useMapStore.getState().imagery === 'street' ? 0 : 1
+    satelliteWeight += C.Math.clamp(target - satelliteWeight, -step, step)
+    const height = viewer.camera.positionCartographic.height
+    const detail = viewer.scene.mode === C.SceneMode.SCENE3D
+      ? 1 - smoothstep((height - 1_000_000) / 5_000_000) : 1
+    function setOpacity(layer: C.ImageryLayer, alpha: number) {
+      if (layer.alpha === alpha && layer.show === (alpha > 0)) return
+      layer.alpha = alpha
+      layer.show = alpha > 0
+      viewer.scene.requestRender()
+    }
+    setOpacity(street, detail * (1 - satelliteWeight))
+    if (satellite) setOpacity(satellite, detail * satelliteWeight)
+  }
+  const stopDetail = viewer.scene.preUpdate.addEventListener(updateDetail)
   function status(
     id: Overlay | 'terrain' | 'satellite' | 'street' | 'earth',
     value: LayerStatus,
@@ -149,21 +178,15 @@ export function attachLayers(viewer: C.Viewer): () => void {
     const map = useMapStore.getState()
     const settings = useSettingsStore.getState()
     const visible = settings.showMapLayers
-    viewer.imageryLayers.get(0).show = true
-    // Street stays enabled under satellite/weather imagery so unloaded or
-    // missing tiles fall back to the map instead of a blank globe.
-    // A tile failure is local to that tile. Keep cached/successful imagery
-    // visible, with the bundled Earth underneath any missing tiles.
-    viewer.imageryLayers.get(1).show = true
-    // Satellite observations and weather overlays always composite over a
-    // complete global satellite backdrop, so missing observation tiles fall
-    // through to imagery rather than the street map or a blank globe.
-    const satelliteBackdrop =
-      map.imagery === 'satellite' ||
-      (weatherLayers as readonly string[]).includes(map.imagery)
-    if (satellite) satellite.show = satelliteBackdrop
+    // The bundled Blue Marble basemap is permanent. It covers the poles and
+    // supplies a complete fallback under every online/observation layer.
+    const earth = viewer.imageryLayers.get(0)
+    if (earth) {
+      earth.show = true
+      earth.alpha = 1
+    }
     if (
-      satelliteBackdrop &&
+      map.imagery !== 'street' &&
       !satellite &&
       !pending.has('satellite') &&
       !failed.has('satellite')
@@ -171,18 +194,13 @@ export function attachLayers(viewer: C.Viewer): () => void {
       pending.add('satellite')
       status('satellite', 'loading')
       initialise(
-        Promise.resolve(
-          new C.UrlTemplateImageryProvider({
-            url: providers.satellite.url,
-            credit: providers.satellite.attribution,
-            maximumLevel: 15,
-          }),
-        ),
+        Promise.resolve().then(createSatelliteLayer),
       )
-        .then((provider) => {
-          if (!alive()) return
-          satellite = viewer.imageryLayers.addImageryProvider(provider, 2)
-          watchImages(provider, 'satellite')
+        .then((layer) => {
+          if (!alive()) { layer.destroy(); return }
+          satellite = layer
+          viewer.imageryLayers.add(satellite, 2)
+          watchImages(satellite.imageryProvider, 'satellite')
         })
         .catch(() => {
           failed.add('satellite')
@@ -260,10 +278,16 @@ export function attachLayers(viewer: C.Viewer): () => void {
             credit: 'Marine Regions / VLIZ — maritime boundaries and EEZ',
             maximumLevel: 8,
           })
+          guardImageryProvider(provider, { transparentOnError: true })
           status('eez', 'loading')
           watchImages(provider, 'eez')
-          eez = viewer.imageryLayers.addImageryProvider(provider)
-          eez.alpha = 0.65
+          eez = new C.ImageryLayer(provider, {
+            alpha: 0.65,
+            minificationFilter: C.TextureMinificationFilter.LINEAR,
+            magnificationFilter: C.TextureMagnificationFilter.LINEAR,
+            maximumAnisotropy: 8,
+          })
+          viewer.imageryLayers.add(eez)
         }
         if (eez) eez.show = show
         continue
@@ -276,7 +300,7 @@ export function attachLayers(viewer: C.Viewer): () => void {
         source.show = show
         applyClamping(
           source,
-          map.terrain && !!terrain && !failed.has('terrain'),
+          !!terrain && viewer.terrainProvider === terrain,
         )
         if (labels.get(source) !== settings.showEntityLabels) {
           labels.set(source, settings.showEntityLabels)
@@ -460,6 +484,7 @@ export function attachLayers(viewer: C.Viewer): () => void {
   return () => {
     disposed = true
     unMap()
+    stopDetail()
     unSettings()
     unMove()
     for (const timer of timers) clearTimeout(timer)

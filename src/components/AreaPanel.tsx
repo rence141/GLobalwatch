@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Crosshair, Map, MapPin, Search, Square } from 'lucide-react'
 import {
   globalArea,
   useDashboardStore,
@@ -7,15 +8,18 @@ import {
 import { loadSearchIndex, type SearchResult } from '../data/search'
 import { CustomAreaForm } from './CustomAreaForm'
 import { navigateTo } from '../cesium/navigation'
+import { Icon } from './Icon'
 
 function frameArea(area: FocusArea) {
   navigateTo({ type: 'bounds', ...area.bounds })
 }
+
 export function AreaPanel() {
   const dashboard = useDashboardStore()
   const { area } = dashboard
   const [countries, setCountries] = useState<SearchResult[]>([])
   const [sourceError, setSourceError] = useState(false)
+
   useEffect(() => {
     let active = true
     loadSearchIndex()
@@ -33,117 +37,150 @@ export function AreaPanel() {
       active = false
     }
   }, [])
+
   const choose = (next: FocusArea) => {
     dashboard.setArea(next)
     frameArea(next)
   }
+
   const selectedCountry = countries.find((entry) => entry.name === area.name)
   const referenceLabel =
-    selectedCountry?.extent === 'land' ? 'Land extent' : 'EEZ extent'
+    selectedCountry?.extent === 'land' ? 'Land' : 'EEZ'
+
+  const areaType = area.origin === 'global'
+    ? 'Global'
+    : area.origin === 'custom'
+      ? 'Custom'
+      : referenceLabel
+
   return (
     <section
       id="monitor-area"
-      className="panel-section"
+      className="panel-section icon-panel"
       aria-label="Area of interest"
     >
-      <div className="section-heading">
-        <h2>Area of interest</h2>
-        <span className="status-tag">
-          {area.origin === 'reference'
-            ? referenceLabel
-            : area.origin === 'custom'
-              ? 'Custom extent'
-              : 'Global'}
+      <div className="section-heading icon-header">
+        <div className="header-icon">
+          <Icon icon={Map} size={20} />
+        </div>
+        <h2>Focus Area</h2>
+        <span className="status-badge" data-status="active">
+          {areaType}
         </span>
       </div>
-      <label htmlFor="country-focus">Focus area</label>
-      <select
-        id="country-focus"
-        className="full-width"
-        value={
-          area.origin === 'global'
-            ? 'global'
-            : area.origin === 'custom'
-              ? 'custom'
-              : area.name
-        }
-        onChange={(event) => {
-          if (event.target.value === 'global') {
-            choose(globalArea)
-            return
-          }
-          const country = countries.find(
-            (entry) => entry.name === event.target.value,
-          )
-          if (country?.destination.type === 'bounds') {
-            const { type: _type, ...bounds } = country.destination
-            choose({ name: country.name, bounds, origin: 'reference' })
-          }
-        }}
-      >
-        <option value="global">Global overview</option>
-        <option value="custom" disabled>
-          Custom area
-        </option>
-        {countries.map((country) => (
-          <option value={country.name} key={country.name}>
-            {country.name}
-            {country.extent === 'land' ? ' · land' : ' · EEZ'}
-          </option>
-        ))}
-      </select>
-      {sourceError && (
-        <small className="map-error">
-          Country references unavailable. Use custom bounds or map selection.
-        </small>
-      )}
-      <div className="button-row">
-        <button className="btn" onClick={() => frameArea(area)}>
-          Frame area
+
+      <div className="area-selector">
+        <div className="select-wrapper">
+          <Icon icon={Search} size={14} className="select-icon" />
+          <select
+            value={
+              area.origin === 'global'
+                ? 'global'
+                : area.origin === 'custom'
+                  ? 'custom'
+                  : area.name
+            }
+            onChange={(event) => {
+              if (event.target.value === 'global') {
+                choose(globalArea)
+                return
+              }
+              const country = countries.find(
+                (entry) => entry.name === event.target.value,
+              )
+              if (country?.destination.type === 'bounds') {
+                const { type: _type, ...bounds } = country.destination
+                choose({ name: country.name, bounds, origin: 'reference' })
+              }
+            }}
+            className="full-width icon-select"
+            aria-label="Focus area"
+          >
+            <option value="global">Global overview</option>
+            <option value="custom" disabled>
+              Custom area
+            </option>
+            {countries.map((country) => (
+              <option value={country.name} key={country.name}>
+                {country.name}
+                {country.extent === 'land' ? ' · land' : ' · EEZ'}
+              </option>
+            ))}
+          </select>
+        </div>
+        {sourceError && (
+          <small className="map-error">
+            Country data unavailable
+          </small>
+        )}
+      </div>
+
+      <div className="action-grid">
+        <button
+          className="action-btn"
+          onClick={() => frameArea(area)}
+          title="Frame area"
+        >
+          <Icon icon={Crosshair} size={18} />
+          <span>Frame</span>
         </button>
         <button
-          className={`btn${dashboard.selecting ? ' active' : ''}`}
-          aria-pressed={dashboard.selecting}
+          className={`action-btn${dashboard.selecting ? ' active' : ''}`}
           onClick={() =>
             dashboard.selecting
               ? dashboard.cancelSelection()
               : dashboard.beginSelection()
           }
+          title={dashboard.selecting ? 'Cancel selection' : 'Select on map'}
         >
-          {dashboard.selecting ? 'Cancel selection' : 'Select on map'}
+          <Icon icon={dashboard.selecting ? Square : MapPin} size={18} />
+          <span>{dashboard.selecting ? 'Cancel' : 'Select'}</span>
         </button>
       </div>
-      <div className="settings-row">
-        <label htmlFor="area-outline">Show area boundary</label>
+
+      <div className="toggle-row">
+        <span className="toggle-label">
+          <Icon icon={Map} size={14} />
+          Boundary
+        </span>
         <button
-          id="area-outline"
-          aria-label="Show area boundary including EEZ waters"
-          aria-pressed={dashboard.showAreaOutline}
           className={`toggle${dashboard.showAreaOutline ? ' on' : ''}`}
           onClick={dashboard.toggleAreaOutline}
+          aria-pressed={dashboard.showAreaOutline}
+          aria-label="Show area boundary"
         />
       </div>
-      <p className="map-note">
-        EEZ extents are Marine Regions reference, not legal boundaries.
-      </p>
+
       {dashboard.selecting && (
-        <p role="status" className="selection-prompt">
-          {dashboard.anchor
-            ? 'Choose the opposite corner.'
-            : 'Choose the first corner on the map.'}{' '}
-          Escape cancels.
-        </p>
+        <div className="selection-prompt" role="status">
+          <Icon icon={Crosshair} size={14} />
+          <span>
+            {dashboard.anchor
+              ? 'Choose opposite corner'
+              : 'Choose first corner'}
+            {' '}· Esc cancels
+          </span>
+        </div>
       )}
+
       {dashboard.selectionError && (
-        <p role="status" className="map-error">
-          {dashboard.selectionError}
-        </p>
+        <div className="error-banner" role="status">
+          <span>{dashboard.selectionError}</span>
+        </div>
       )}
-      <CustomAreaForm
-        key={area.name + JSON.stringify(area.bounds)}
-        area={area}
-        onApply={choose}
-      />
+
+      <details className="custom-area-details">
+        <summary>Custom bounds</summary>
+        <CustomAreaForm
+          key={area.name + JSON.stringify(area.bounds)}
+          area={area}
+          onApply={choose}
+        />
+      </details>
+
+      <p className="map-note compact">
+        EEZ = Marine Regions reference
+      </p>
     </section>
   )
 }

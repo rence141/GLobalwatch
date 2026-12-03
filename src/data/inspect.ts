@@ -83,9 +83,9 @@ function cacheSet(key: string, value: unknown) {
   caches.set(key, entries)
 }
 
-/** ~1.1 km grid — reverse geocoding does not need metre precision. */
+/** Keep address cache entries close to the actual selected point. */
 const geoKey = (p: GeoPoint) =>
-  `geo:${p.latitude.toFixed(2)},${p.longitude.toFixed(2)}`
+  `geo:${p.latitude.toFixed(5)},${p.longitude.toFixed(5)}`
 
 export async function fetchAddress(
   point: GeoPoint,
@@ -108,11 +108,22 @@ export async function fetchAddress(
     const value = data[key]
     return typeof value === 'string' && value.trim() ? value.trim() : null
   }
-  const parts = [
+  const localityInfo = data.localityInfo as { administrative?: unknown[] } | undefined
+  const administrative = (Array.isArray(localityInfo?.administrative) ? localityInfo.administrative : [])
+    .filter((entry): entry is { name: string; adminLevel: number } => {
+      if (!entry || typeof entry !== 'object') return false
+      const item = entry as Record<string, unknown>
+      return typeof item.name === 'string' && !!item.name.trim() &&
+        typeof item.adminLevel === 'number' && Number.isFinite(item.adminLevel)
+    })
+    .sort((a, b) => b.adminLevel - a.adminLevel)
+    .map(entry => entry.name.trim())
+  const parts = [...new Set([
     text('city') ?? text('locality'),
+    ...administrative,
     text('principalSubdivision'),
     text('countryName'),
-  ].filter(Boolean)
+  ].filter(Boolean))]
   const address: GeoAddress = {
     displayName: parts.length ? parts.join(', ') : 'Unnamed location',
     city: text('city'),

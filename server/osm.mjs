@@ -3,7 +3,6 @@ const CACHE_TTL_MS = 24 * 60 * 60_000
 const FAILURE_COOLDOWN_MS = 60_000
 const MAX_BYTES = 2_500_000
 
-const finite = (value) => typeof value === 'number' && Number.isFinite(value)
 const text = (value) =>
   typeof value === 'string' && value.trim() ? value.trim().slice(0, 160) : null
 

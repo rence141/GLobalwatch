@@ -5,10 +5,14 @@ import { fileURLToPath } from 'node:url'
 import { createHazardHandler } from './gdacs.mjs'
 import { createAisStreamHandler } from './aisstream.mjs'
 import { createFlightHandler } from './flights.mjs'
+import { createGeocodeHandler } from './geocode.mjs'
+import { createOsmHandler } from './osm.mjs'
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url))
 const handleHazards = createHazardHandler()
 const handleFlights = createFlightHandler()
+const handleGeocode = createGeocodeHandler()
+const handleOsm = createOsmHandler()
 const handleAisUpgrade = createAisStreamHandler()
 const mime = {
   '.html': 'text/html; charset=utf-8',
@@ -26,6 +30,8 @@ const server = createServer(async (request, response) => {
   try {
     if (await handleHazards(request, response)) return
     if (await handleFlights(request, response)) return
+    if (await handleGeocode(request, response)) return
+    if (await handleOsm(request, response)) return
     if (!['GET', 'HEAD'].includes(request.method)) {
       response.writeHead(405).end()
       return

@@ -4,15 +4,21 @@ import { defineConfig, type Plugin, type ViteDevServer } from 'vite'
 import { createHazardHandler } from './server/gdacs.mjs'
 import { createAisStreamHandler } from './server/aisstream.mjs'
 import { createFlightHandler } from './server/flights.mjs'
+import { createGeocodeHandler } from './server/geocode.mjs'
+import { createOsmHandler } from './server/osm.mjs'
 
 function hazardGateway(): Plugin {
   const hazards = createHazardHandler()
   const flights = createFlightHandler()
+  const geocode = createGeocodeHandler()
+  const osm = createOsmHandler()
   const install = (server: Pick<ViteDevServer, 'middlewares'>) => {
     server.middlewares.use(async (request, response, next) => {
       try {
         if (await hazards(request, response)) return
         if (await flights(request, response)) return
+        if (await geocode(request, response)) return
+        if (await osm(request, response)) return
         next()
       } catch (error) {
         next(error)

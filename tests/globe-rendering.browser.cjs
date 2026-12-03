@@ -42,6 +42,12 @@ const fs = require('node:fs')
     assert.equal(initial.weather, 0, 'default weather composites must not obscure the street basemap')
     assert.equal(initial.north, Math.PI / 2)
     assert.equal(initial.south, -Math.PI / 2)
+    await page.evaluate(() => {
+      const v = window.globeTest
+      v.camera.setView({ destination: v.camera.position.constructor.fromDegrees(121, 15, 150000) })
+      v.scene.requestRender()
+    })
+    await page.waitForFunction(() => window.globeTest.imageryLayers.get(1).alpha === 1)
     const failure = await page.evaluate(async () => {
       const v = window.globeTest
       const street = v.imageryLayers.get(1)
@@ -58,32 +64,22 @@ const fs = require('node:fs')
     await thermal.check()
     assert.equal(await clouds.isChecked(), false, 'weather controls must not stack opaque composites')
     assert.equal(await thermal.isChecked(), true)
-    await thermal.uncheck()
-    assert.equal(await clouds.isChecked(), false)
-    await page.route('https://view.eumetsat.int/**', (route) => {
-      const url = new URL(route.request().url())
-      if (url.searchParams.get('request') === 'GetCapabilities')
-        return route.fulfill({ contentType: 'application/xml', body: '<WMS_Capabilities><Capability><Layer><Layer><Name>mumi:worldcloudmap_ir108</Name><Dimension name="time" default="2026-11-30T15:00:00Z" /></Layer></Layer></Capability></WMS_Capabilities>' })
-      return route.fulfill({ contentType: 'image/jpeg', body: tile })
-    })
-    await page.getByLabel(/Global infrared/).check()
     await page.waitForFunction(() => {
       const v = window.globeTest
-      return Array.from({ length: v.imageryLayers.length }, (_, i) => v.imageryLayers.get(i)).some((l) => l.show && l.imageryProvider.layers === 'mumi:worldcloudmap_ir108')
+      const active = Array.from({ length: v.imageryLayers.length }, (_, i) => v.imageryLayers.get(i))
+        .filter(l => l.show && l.imageryProvider.url?.includes('gibs.earthdata'))
+      return active.length === 1 && active[0].imageryProvider.url.includes('Brightness_Temp') && active[0].alpha > 0
     })
-    const mosaic = await page.evaluate(() => {
+    const observation = await page.evaluate(() => {
       const v = window.globeTest
-      const layers = Array.from({ length: v.imageryLayers.length }, (_, i) => v.imageryLayers.get(i)).filter((l) => l.show && l.imageryProvider.url?.includes('eumetsat'))
-      const layer = layers[0]
-      return { count: layers.length, west: layer.rectangle.west, east: layer.rectangle.east, credit: layer.imageryProvider.credit.html }
+      const layer = Array.from({ length: v.imageryLayers.length }, (_, i) => v.imageryLayers.get(i))
+        .find(l => l.show && l.imageryProvider.url?.includes('Brightness_Temp'))
+      return { credit: layer.imageryProvider.credit.html, earthVisible: v.imageryLayers.get(0).show }
     })
-    assert.equal(mosaic.count, 1, 'use the combined mosaic rather than a partial regional stack')
-    assert.equal(mosaic.west, -Math.PI)
-    assert.equal(mosaic.east, Math.PI)
-    assert.match(mosaic.credit, /2026-11-30T15:00:00Z/, 'attribute the advertised observation time')
-    await page.getByLabel(/Global infrared/).uncheck()
-    // Use the real bundled fallback for visual inspection at both poles and dateline.
-    await page.evaluate(() => { const v = window.globeTest; v.imageryLayers.get(1).show = false; v.dataSources.removeAll(); v.scene.requestRender() })
+    assert.match(observation.credit, /composite \d{4}-\d{2}-\d{2}/)
+    assert.equal(observation.earthVisible, true)
+    await thermal.uncheck()
+    assert.equal(await clouds.isChecked(), false)
     fs.mkdirSync('node_modules/.verification', { recursive: true })
     for (const [name, longitude, latitude] of [['north', 0, 89], ['south', 0, -89], ['dateline', 179, 20]]) {
       await page.evaluate(({ longitude, latitude }) => {

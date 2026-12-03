@@ -10,6 +10,14 @@ export interface GfmScene {
   datetime: number
   bounds: { west: number; south: number; east: number; north: number }
   tileUrl: string
+  /** Cloud-optimised GeoTIFF used for point sampling and metadata. */
+  cogUrl: string | null
+  likelihoodUrl: string | null
+  waterUrl: string | null
+  resolutionM: number | null
+  source: string | null
+  floodedPixels: number | null
+  floodablePixels: number | null
 }
 
 const STAC_URL = 'https://stac.eodc.eu/api/v1/search'
@@ -28,11 +36,76 @@ interface ViewBounds {
   north: number
 }
 
-export async function searchGfmScenes(
+function asset(assets: Record<string, unknown>, key: string) {
+  return record(assets[key])
+}
+
+function assetHref(assets: Record<string, unknown>, key: string) {
+  const value = asset(assets, key).href
+  return typeof value === 'string' && value ? value : null
+}
+
+function assetResolution(assets: Record<string, unknown>, key: string) {
+  const bands = asset(assets, key)['raster:bands']
+  if (!Array.isArray(bands)) return null
+  for (const band of bands) {
+    const resolution = record(band).spatial_resolution
+    if (finite(resolution) && resolution > 0) return resolution
+  }
+  return null
+}
+
+function sceneMetadata(feature: Record<string, unknown>) {
+  const properties = record(feature.properties)
+  const assets = record(feature.assets)
+  const bbox = feature.bbox
+  const datetime = Date.parse(String(properties.datetime ?? ''))
+  if (
+    !Array.isArray(bbox) ||
+    bbox.length !== 4 ||
+    !bbox.every(finite) ||
+    !Number.isFinite(datetime)
+  )
+    return null
+  const gsd = properties.gsd
+  return {
+    id: String(feature.id ?? `${datetime}`),
+    datetime,
+    bounds: {
+      west: bbox[0],
+      south: bbox[1],
+      east: bbox[2],
+      north: bbox[3],
+    },
+    tileJsonHref: assetHref(assets, 'tilejson'),
+    cogUrl: assetHref(assets, 'ensemble_flood_extent'),
+    likelihoodUrl: assetHref(assets, 'ensemble_likelihood'),
+    waterUrl: assetHref(assets, 'ensemble_water_extent'),
+    resolutionM:
+      finite(gsd) && gsd > 0
+        ? gsd
+        : assetResolution(assets, 'ensemble_flood_extent'),
+    source:
+      typeof properties.parent === 'string'
+        ? properties.parent
+        : typeof properties.constellation === 'string'
+          ? properties.constellation
+          : null,
+    floodedPixels: finite(properties.flooded_pixels)
+      ? properties.flooded_pixels
+      : null,
+    floodablePixels: finite(properties.floodable_pixels)
+      ? properties.floodable_pixels
+      : null,
+  }
+}
+
+async function queryStac(
   bounds: ViewBounds,
-  days = 3,
-  fetcher: typeof fetch = fetch,
-): Promise<GfmScene[]> {
+  days: number,
+  fetcher: typeof fetch,
+  limit: number,
+): Promise<Record<string, unknown>[]> {
   // Antimeridian-spanning views are not queried; STAC bbox requires west<east.
   if (bounds.east <= bounds.west) return []
   const end = new Date()
@@ -45,37 +118,35 @@ export async function searchGfmScenes(
       collections: ['GFM'],
       bbox: [bounds.west, bounds.south, bounds.east, bounds.north],
       datetime: `${start.toISOString()}/${end.toISOString()}`,
-      limit: 20,
+      limit,
       sortby: [{ field: 'datetime', direction: 'desc' }],
     }),
   })
-  if (!response.ok) throw new Error(`GFM catalog request failed (${response.status})`)
+  if (!response.ok)
+    throw new Error(`GFM catalog request failed (${response.status})`)
   const data = record(await response.json())
-  const features = Array.isArray(data.features) ? data.features : []
+  return Array.isArray(data.features)
+    ? data.features.map((feature) => record(feature))
+    : []
+}
+
+export async function searchGfmScenes(
+  bounds: ViewBounds,
+  days = 3,
+  fetcher: typeof fetch = fetch,
+): Promise<GfmScene[]> {
+  const features = await queryStac(bounds, days, fetcher, 20)
   const scenes: GfmScene[] = []
-  for (const raw of features) {
-    const feature = record(raw),
-      properties = record(feature.properties),
-      assets = record(feature.assets)
-    const tilejson = record(assets.tilejson).href
-    const ensembleHref = record(assets.ensemble_flood_extent).href
-    const bbox = feature.bbox
-    const datetime = Date.parse(String(properties.datetime ?? ''))
-    if (
-      (typeof tilejson !== 'string' && typeof ensembleHref !== 'string') ||
-      !Array.isArray(bbox) ||
-      bbox.length !== 4 ||
-      !bbox.every(finite) ||
-      !Number.isFinite(datetime)
-    )
-      continue
+  for (const feature of features) {
+    const meta = sceneMetadata(feature)
+    if (!meta) continue
     // The catalog's tilejson asset can 500 upstream; fall back to building a
     // TiTiler tilejson request from the ensemble_flood_extent COG href.
     const candidates = [
-      ...(typeof tilejson === 'string' ? [tilejson] : []),
-      ...(typeof ensembleHref === 'string'
+      ...(meta.tileJsonHref ? [meta.tileJsonHref] : []),
+      ...(meta.cogUrl
         ? [
-            `https://titiler.services.eodc.eu/cog/tilejson.json?url=${encodeURIComponent(ensembleHref)}&return_mask=True`,
+            `https://titiler.services.eodc.eu/cog/tilejson.json?url=${encodeURIComponent(meta.cogUrl)}&return_mask=True`,
           ]
         : []),
     ]
@@ -104,15 +175,17 @@ export async function searchGfmScenes(
               }
             : null
         scenes.push({
-          id: String(feature.id ?? `${datetime}`),
-          datetime,
-          bounds: tight ?? {
-            west: bbox[0],
-            south: bbox[1],
-            east: bbox[2],
-            north: bbox[3],
-          },
+          id: meta.id,
+          datetime: meta.datetime,
+          bounds: tight ?? meta.bounds,
           tileUrl: `${template}&colormap_name=blues`,
+          cogUrl: meta.cogUrl,
+          likelihoodUrl: meta.likelihoodUrl,
+          waterUrl: meta.waterUrl,
+          resolutionM: meta.resolutionM,
+          source: meta.source,
+          floodedPixels: meta.floodedPixels,
+          floodablePixels: meta.floodablePixels,
         })
         break
       } catch {
@@ -120,6 +193,57 @@ export async function searchGfmScenes(
       }
     }
     if (scenes.length >= MAX_SCENES) break
+  }
+  return scenes
+}
+
+/**
+ * Catalog items intersecting a point. Unlike searchGfmScenes this does not
+ * resolve tile templates — inspection needs the COG assets for point sampling.
+ */
+export async function searchGfmScenesAt(
+  longitude: number,
+  latitude: number,
+  days = 14,
+  fetcher: typeof fetch = fetch,
+): Promise<GfmScene[]> {
+  if (
+    !Number.isFinite(longitude) ||
+    !Number.isFinite(latitude) ||
+    Math.abs(longitude) > 180 ||
+    Math.abs(latitude) > 85
+  )
+    return []
+  const halfLat = 0.02
+  const halfLon = 0.02 / Math.max(0.2, Math.cos((latitude * Math.PI) / 180))
+  const features = await queryStac(
+    {
+      west: Math.max(-180, longitude - halfLon),
+      south: Math.max(-85, latitude - halfLat),
+      east: Math.min(180, longitude + halfLon),
+      north: Math.min(85, latitude + halfLat),
+    },
+    days,
+    fetcher,
+    8,
+  )
+  const scenes: GfmScene[] = []
+  for (const feature of features) {
+    const meta = sceneMetadata(feature)
+    if (!meta) continue
+    scenes.push({
+      id: meta.id,
+      datetime: meta.datetime,
+      bounds: meta.bounds,
+      tileUrl: '',
+      cogUrl: meta.cogUrl,
+      likelihoodUrl: meta.likelihoodUrl,
+      waterUrl: meta.waterUrl,
+      resolutionM: meta.resolutionM,
+      source: meta.source,
+      floodedPixels: meta.floodedPixels,
+      floodablePixels: meta.floodablePixels,
+    })
   }
   return scenes
 }

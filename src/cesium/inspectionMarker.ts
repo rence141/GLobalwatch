@@ -1,5 +1,6 @@
 import * as C from 'cesium'
 import { getViewer } from './viewer'
+import { INSPECTION_MODES } from '../inspection/modes'
 import { useInspectionStore } from '../store/inspectionStore'
 
 /**
@@ -22,45 +23,72 @@ export function attachInspectionMarker(): () => void {
 
   function render() {
     const viewer = getViewer()
-    const point = useInspectionStore.getState().point
     if (!viewer || viewer.isDestroyed()) return
-    if (!point) {
+    const state = useInspectionStore.getState()
+    if (!state.open || !state.point) {
       if (source) clearMarker()
       return
     }
+    const point = state.point
+    const mode = state.mode ?? 'street'
+    const color = C.Color.fromCssColorString(INSPECTION_MODES[mode].accent)
+    const position = C.Cartesian3.fromDegrees(
+      point.longitude,
+      point.latitude,
+      point.height ?? 0,
+    )
     if (!source) {
       source = new C.CustomDataSource('inspection-marker')
       viewer.dataSources.add(source)
     }
-    const position = C.Cartesian3.fromDegrees(
-      point.longitude,
-      point.latitude,
-    )
+    const labelText = (point.label ?? INSPECTION_MODES[mode].short).slice(0, 40)
     if (!entity) {
       entity = source.entities.add({
         position: new C.ConstantPositionProperty(position),
         point: {
-          pixelSize: 9,
-          color: C.Color.fromCssColorString('#f59e0b'),
+          pixelSize: 10,
+          color,
           outlineColor: C.Color.WHITE,
           outlineWidth: 2,
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
-          heightReference: C.HeightReference.CLAMP_TO_GROUND,
+          heightReference:
+            point.height === null
+              ? C.HeightReference.CLAMP_TO_GROUND
+              : C.HeightReference.NONE,
         },
         label: {
-          text: 'Inspected',
-          font: '11px Inter, sans-serif',
+          text: labelText,
+          font: '600 11px Inter, sans-serif',
           fillColor: C.Color.WHITE,
           outlineColor: C.Color.BLACK,
           outlineWidth: 3,
           style: C.LabelStyle.FILL_AND_OUTLINE,
-          pixelOffset: new C.Cartesian2(0, -18),
+          pixelOffset: new C.Cartesian2(0, -20),
           disableDepthTestDistance: Number.POSITIVE_INFINITY,
-          heightReference: C.HeightReference.CLAMP_TO_GROUND,
+          heightReference:
+            point.height === null
+              ? C.HeightReference.CLAMP_TO_GROUND
+              : C.HeightReference.NONE,
         },
       })
     } else {
       entity.position = new C.ConstantPositionProperty(position)
+      if (entity.point) {
+        entity.point.color = new C.ConstantProperty(color)
+        entity.point.heightReference = new C.ConstantProperty(
+          point.height === null
+            ? C.HeightReference.CLAMP_TO_GROUND
+            : C.HeightReference.NONE,
+        )
+      }
+      if (entity.label) {
+        entity.label.text = new C.ConstantProperty(labelText)
+        entity.label.heightReference = new C.ConstantProperty(
+          point.height === null
+            ? C.HeightReference.CLAMP_TO_GROUND
+            : C.HeightReference.NONE,
+        )
+      }
     }
     viewer.scene.requestRender()
   }

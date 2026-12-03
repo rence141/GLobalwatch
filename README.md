@@ -94,10 +94,13 @@ Economic Zones* (version 4). Regenerate it with `npm run data:eez` (set
 generation uses these extents for country destinations; landlocked countries
 keep their land extent.
 
+Permanent basemap: bundled [NASA Blue Marble: Land Surface, Ocean Color and Sea Ice](https://visibleearth.nasa.gov/images/57730/the-blue-marble-land-surface-ocean-color-and-sea-ice)
+(2002 fixed composite, Reto Stöckli / NASA Earth Observatory), tiled locally in
+`public/textures/earth` with a geographic scheme so both poles are covered.
 Street tiles: [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
 subject to the [OSM tile policy](https://operations.osmfoundation.org/policies/tiles/).
-Satellite basemap: Esri World Imagery, preserving map-provider credits.
-Elevation: Esri WorldElevation3D Terrain3D.
+Satellite basemap: [Sentinel-2 cloudless 2024 by EOX](https://s2maps.eu/), preserving
+map-provider credits. Elevation: Esri WorldElevation3D Terrain3D.
 International EEZ reference: [Marine Regions / VLIZ](https://www.marineregions.org/webservices.php).
 Online service availability is independent of the application. Production access
 and release-specific licensing reviews are tracked in the audit; no provider here

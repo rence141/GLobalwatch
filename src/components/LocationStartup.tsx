@@ -23,13 +23,15 @@ export function LocationStartup() {
       const { latitude, longitude } = coords
       setUserLocation(latitude, longitude)
       const wrap = (n: number) => ((n + 540) % 360) - 180
-      const span = Math.min(5, 0.15 / Math.max(0.03, Math.cos(latitude * Math.PI / 180)))
+      // Stop at a country-scale overview while keeping the location pin centered.
+      const latitudeSpan = 12
+      const span = Math.min(90, 12 / Math.max(0.15, Math.cos(latitude * Math.PI / 180)))
       const bounds = {
         west: wrap(longitude - span), east: wrap(longitude + span),
-        south: Math.max(-90, latitude - 0.15), north: Math.min(90, latitude + 0.15),
+        south: Math.max(-90, latitude - latitudeSpan), north: Math.min(90, latitude + latitudeSpan),
       }
       state.setArea({ name: 'Near you', origin: 'custom', bounds, hideBoundary: true }, false)
-      navigateTo({ type: 'bounds', ...bounds, duration: 5 })
+      navigateTo({ type: 'bounds', ...bounds, duration: 12 })
     }).catch(() => {
       // Denied, timed-out or unavailable: keep the current map usable.
     })
